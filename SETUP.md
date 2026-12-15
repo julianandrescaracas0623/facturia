@@ -22,32 +22,35 @@ git branch -M main
 git push -u origin main
 ```
 
-## 2. Generar el proyecto Laravel
+## 2. Generar el proyecto Laravel (starter kit React)
 
-Desde la raíz del repo (sobreescribe archivos del framework, no los de `docs/`):
+Laravel 12 reemplazó Breeze por *starter kits*. El de React ya trae Inertia 2,
+React + TypeScript, Tailwind, **shadcn/ui** y autenticación (ver ADR 0002).
 
 ```bash
-composer create-project laravel/laravel app-temp
-# mover el contenido de Laravel a la raíz conservando docs/, README.md, SETUP.md, .git
-rsync -a app-temp/ ./ && rm -rf app-temp
+composer global require laravel/installer
+# en una carpeta temporal, fuera del repo:
+laravel new facturia-app --react --pest --database=pgsql
 ```
 
-> Alternativa más limpia: generar Laravel en la raíz de una vez con el instalador
-> oficial (`laravel new`) en una carpeta nueva y copiar aquí `docs/` y este SETUP.
+Luego copia el contenido de `facturia-app/` a la raíz de este repo **sin
+sobrescribir** `docs/`, `.claude/`, `CLAUDE.md`, `MEMORY.md`, `README.md`,
+`SETUP.md` ni `.gitignore` (fusiónalo). En Windows (PowerShell):
 
-## 3. Autenticación + Inertia + React
+```powershell
+robocopy ..\facturia-app . /E /XD .git node_modules vendor /XF README.md .gitignore
+```
 
-Usando Laravel Breeze (incluye Inertia + React y el andamiaje de auth):
+## 3. Frontend con pnpm
 
 ```bash
-composer require laravel/breeze --dev
-php artisan breeze:install react --typescript
-
-# Breeze puede instalar con npm por defecto; pásate a pnpm:
-rm -rf node_modules package-lock.json
+rm -f package-lock.json   # el kit puede traerlo; usamos pnpm
 pnpm install
 pnpm run build   # o pnpm dev en desarrollo
 ```
+
+Los componentes shadcn se agregan con `pnpm dlx shadcn@latest add <nombre>`,
+solo los del catálogo `docs/ui/components.md`.
 
 ## 4. Base de datos
 
@@ -82,7 +85,7 @@ php artisan serve
 ## Paquetes previstos (a medida que avancen las fases)
 
 - `spatie/laravel-permission` — roles y permisos (RF, roles).
-- `pestphp/pest` — pruebas.
+- `pestphp/pest` — pruebas (incluido con `--pest`).
 - Cliente HTTP de Laravel (incluido) para el conector al sistema fuente.
 
 ## Variables de entorno del conector (Fase 0)

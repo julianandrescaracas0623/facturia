@@ -18,7 +18,7 @@ confirmación**.
 
 - **Backend:** Laravel (PHP 8.3+)
 - **Puente:** Inertia 2
-- **Frontend:** React + TypeScript (vía Inertia)
+- **Frontend:** React + TypeScript (vía Inertia) + shadcn/ui
 - **Gestor de paquetes (frontend):** pnpm
 - **Base de datos:** PostgreSQL
 - **Pruebas:** Pest
@@ -38,7 +38,11 @@ Spec-Driven Development (SDD): la especificación y las decisiones de arquitectu
 | `docs/roadmap.md` | Fases de entrega |
 | `docs/conventions.md` | Flujo de trabajo, ramas, commits, SDD |
 | `docs/security.md` | Protección de datos y reglas de seguridad |
+| `docs/ears.md` | Formato EARS para requisitos |
+| `docs/orchestration.md` | Agentes de IA, modelos y flujo de trabajo |
+| `docs/ui/components.md` | Catálogo de componentes shadcn/ui |
 | `docs/adr/` | Architecture Decision Records |
+| `MEMORY.md` | Memoria de trabajo de los agentes (≤ 50 líneas) |
 | `SETUP.md` | Cómo generar el proyecto Laravel sobre esta base |
 
 ## Primeros pasos

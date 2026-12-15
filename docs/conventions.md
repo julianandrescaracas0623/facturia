@@ -4,7 +4,7 @@
 
 Orden de trabajo para cada funcionalidad:
 
-1. **Spec:** se describe en `specification.md` (o se ajusta) antes de codificar.
+1. **Spec:** se describe en `specification.md` en formato **EARS** (`docs/ears.md`) antes de codificar.
 2. **ADR** (si hay una decisión técnica de peso): se registra en `docs/adr/`.
 3. **Pruebas primero** sobre la regla/Action (Pest).
 4. **Implementación** hasta que las pruebas pasen.
@@ -19,10 +19,18 @@ actualiza la spec de forma consciente.
 - `develop` — integración.
 - `feat/<caso-de-uso>` — una funcionalidad (p. ej. `feat/facturas-sin-cuv`).
 - `fix/<descripcion>` — corrección.
+- `docs/…`, `chore/…`, `refactor/…`, `test/…` — según el tipo de cambio.
 
-Nada se mergea a `main` sin pruebas en verde.
+Nada se mergea a `main` sin pruebas en verde. Todo entra por **Pull Request**:
+los agentes crean rama, commits, push y PR (`gh pr create`); **el usuario solo
+aprueba y mergea**. Nadie hace push directo a `main`.
 
 ## Commits (Conventional Commits)
+
+Formato `tipo(ámbito opcional): descripción`. En español, modo imperativo o
+presente, minúsculas, sin punto final, **≤ 72 caracteres**, un cambio lógico por
+commit. Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `perf`,
+`build`, `ci`, `style`.
 
 ```
 feat: listar facturas sin CUV
@@ -42,7 +50,9 @@ refactor: extrae Strategy por EPS
 
 ## Definición de "Hecho"
 
-- Pruebas en verde.
+- Pruebas en verde (una por requisito EARS).
+- Revisión de `seguridad` sin hallazgos CRÍTICO/ALTO.
+- `MEMORY.md` actualizado.
 - Cumple la spec correspondiente.
 - Acciones de escritura: con confirmación y registradas en bitácora.
 - Sin dato sensible expuesto fuera de lo permitido (`security.md`).

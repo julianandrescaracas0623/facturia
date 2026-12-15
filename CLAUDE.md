@@ -13,13 +13,38 @@ natural y ejecuta acciones acotadas **siempre detrás de confirmación**.
 Este proyecto se trabaja con **Spec-Driven Development**. La especificación manda.
 
 1. Antes de codificar algo, lee **`docs/specification.md`** (fuente de verdad).
-2. Decisiones técnicas de peso → un ADR en `docs/adr/`.
-3. Pruebas primero (Pest), luego implementación.
-4. Si el código y la spec no coinciden, **gana la spec**.
+2. Requisitos en formato **EARS** con ID `RF-xx.y` (ver `docs/ears.md`).
+3. Decisiones técnicas de peso → un ADR en `docs/adr/`.
+4. Pruebas primero (Pest, una por requisito EARS), luego implementación.
+5. Si el código y la spec no coinciden, **gana la spec**.
+
+## Memoria de trabajo
+
+@MEMORY.md
+
+`MEMORY.md` tiene **máximo 50 líneas** (un hook lo impone) y se actualiza al
+cerrar cada tarea (lo hace `guardian-memoria`). Solo estado vigente.
+
+## Orquestación (obligatoria)
+
+Ver **`docs/orchestration.md`**. La sesión principal orquesta y delega en los
+subagentes de `.claude/agents/`, cada uno con modelo fijo (no se usa Fable):
+`lider-tecnico` (opus) → `disenador-ui` (opus) / `qa-pruebas` (sonnet) →
+`implementer` (opus) → `seguridad` (opus) → `lider-tecnico` (revisión) →
+`guardian-memoria` (haiku).
+
+## Flujo Git autónomo
+
+Trabaja de forma autónoma: rama por tarea → commits **Conventional Commits**
+cortos y descriptivos en español → `git push` → PR con `gh pr create`.
+**El usuario solo aprueba y mergea el PR.** Nunca push directo a `main`, nunca
+mergear por cuenta propia. El repo es **público**: cero secretos y cero datos
+reales de pacientes en commits.
 
 ## Stack (fijado)
 
-- Laravel (PHP 8.3+) · Inertia 2 · **React + TypeScript**
+- Laravel 12 (PHP 8.3+) · Inertia 2 · **React + TypeScript**
+- UI: **shadcn/ui** únicamente, catálogo en `docs/ui/components.md` (ADR 0002)
 - **pnpm** como gestor de paquetes del frontend (no npm)
 - PostgreSQL · Pest
 - Despliegue: VPS propio (Hostinger)
@@ -47,18 +72,7 @@ antes de cualquier escritura, credenciales solo en `.env` (nunca en el repo ni
 en logs), bitácora de toda escritura, nada de dato identificable de paciente
 fuera del sistema.
 
-## Estado actual
+## Estado y preguntas abiertas
 
-- Fase 0 (base SDD lista). Ver **`docs/roadmap.md`**.
-- **Siguiente paso:** generar Laravel sobre esta base (`SETUP.md`) y armar el
-  esqueleto del dominio — interfaz `SistemaFuente`, `FakeSistemaFuente`, y las
-  primeras Actions de lectura (pendientes por facturar, consultas incompletas,
-  facturas sin CUV) con sus pruebas Pest.
-
-## Preguntas abiertas (resolver antes de lo que dependa de ellas)
-
-- ¿El sistema fuente expone **API/exportación** o se consume **autenticado por
-  su interfaz**? (investigar con DevTools → Network en una página de reporte).
-- RN-01: criterios exactos de "consulta completa" (habilita cerrar consultas).
-- RN-02: catálogo inicial de códigos de rechazo CUV.
-- ¿Dónde corre el Renombrador EPS y cómo se invoca?
+Viven en `MEMORY.md` (arriba) y en `docs/specification.md` §6. Ver también
+`docs/roadmap.md`.
