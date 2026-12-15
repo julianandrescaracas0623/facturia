@@ -1,11 +1,10 @@
 # MEMORY — Facturia (máx. 50 líneas, la mantiene `guardian-memoria`)
 
 ## Estado (2026-12-14)
-- Fase 0. Solo documentación + orquestación de agentes; aún no hay código Laravel.
-- Rama activa: `chore/orquestacion-agentes` (PR pendiente de aprobación).
+- Fase 0. PR #1 (orquestación) ABIERTO, sin mergear. Laravel 12 + starter kit React
+  generado en `chore/esqueleto-laravel` (PR apilado sobre #1).
 
 ## Siguiente paso
-- Generar Laravel 12 con starter kit React (Inertia + TS + shadcn/ui) — ver SETUP.md.
 - Esqueleto dominio: interfaz `SistemaFuente`, `FakeSistemaFuente`, Actions de lectura
   RF-01, RF-03, RF-04 con pruebas Pest primero.
 
@@ -31,4 +30,8 @@
 - Repo GitHub es PÚBLICO: cero secretos, cero datos reales de pacientes en commits.
 - Windows + Git Bash: comandos de SETUP con rsync/rm -rf no aplican tal cual.
 - Breeze está reemplazado por los starter kits de Laravel 12.
-- `.env` bloqueado para lectura por `.claude/settings.json`.
+- `.env` bloqueado para agentes: el usuario lo crea (`cp .env.example .env` + key:generate).
+  Sin `.env`, Pest marca warnings de phpdotenv (inofensivos; asserts pasan).
+- PHP local es 8.2 (XAMPP) sin pdo_pgsql/intl/zip; CI usa 8.3. Sin PostgreSQL local:
+  pruebas en SQLite :memory:. Correr: `APP_KEY=base64:… ./vendor/bin/pest`.
+- Verificación: `pnpm run build|types|lint:check|format:check`, `vendor/bin/pint --test`.

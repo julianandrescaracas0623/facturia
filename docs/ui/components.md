@@ -29,6 +29,15 @@ Instalar uno: `pnpm dlx shadcn@latest add <nombre>`
 | `sidebar`, `breadcrumb`, `separator`, `avatar` | Layout de la app (vienen en el starter kit). |
 | `scroll-area` | Panel de chat del asistente (RF-06). |
 | `textarea` | Entrada del asistente en lenguaje natural. |
+| `collapsible`, `navigation-menu` | Navegación del layout (vienen en el starter kit). |
+| `toggle`, `toggle-group` | Selector de apariencia claro/oscuro y filtros binarios. |
+| `icon`, `placeholder-pattern` | Utilidades del starter kit (íconos lucide, relleno visual). |
+
+Instalados con el starter kit (2026-12-14): alert, avatar, badge, breadcrumb,
+button, card, checkbox, collapsible, dialog, dropdown-menu, icon, input, label,
+navigation-menu, placeholder-pattern, select, separator, sheet, sidebar,
+skeleton, toggle, toggle-group, tooltip. Los demás del catálogo se agregan al
+usarse por primera vez.
 
 ## 2. Componentes de dominio (se construyen sobre las primitivas)
 
