@@ -1,7 +1,7 @@
 ---
 name: disenador-ui
 description: Diseñador de interfaz de Facturia. Úsalo antes de implementar cualquier pantalla o componente para definir el layout, los estados (carga, vacío, error, confirmación) y qué componentes shadcn/ui usar; también para ampliar el catálogo docs/ui/components.md y revisar la UI terminada.
-model: sonnet
+model: opus
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

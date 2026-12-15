@@ -12,8 +12,8 @@ crezca hasta provocar alucinaciones.
 
 ## Decisión
 
-- Seis subagentes con **modelo fijo**: `lider-tecnico`, `implementer` y
-  `seguridad` en **Opus**; `disenador-ui` y `qa-pruebas` en Sonnet;
+- Seis subagentes con **modelo fijo**: `lider-tecnico`, `implementer`,
+  `seguridad` y `disenador-ui` en **Opus**; `qa-pruebas` en Sonnet;
   `guardian-memoria` en Haiku. **No se usa Fable.** Detalle en `docs/orchestration.md`.
 - Requisitos en **EARS** (`docs/ears.md`), cada uno con su prueba Pest.
 - `MEMORY.md` de **máximo 50 líneas**, vigilado por hooks (`.claude/settings.json`).
@@ -29,4 +29,4 @@ crezca hasta provocar alucinaciones.
 
 - Más pasos por funcionalidad, compensados por revisión de seguridad y de spec.
 - La spec debe reescribirse en EARS a medida que se refinan los requisitos.
-- El costo de Opus se concentra donde más importa: diseño, código y seguridad.
+- El costo de Opus se concentra donde más importa: arquitectura, UI, código y seguridad.

@@ -18,8 +18,8 @@
   aprueba/mergea. Nunca push directo a `main`.
 
 ## Agentes (modelo)
-- lider-tecnico (opus) · implementer (opus) · seguridad (opus)
-- disenador-ui (sonnet) · qa-pruebas (sonnet) · guardian-memoria (haiku)
+- lider-tecnico (opus) · implementer (opus) · seguridad (opus) · disenador-ui (opus)
+- qa-pruebas (sonnet) · guardian-memoria (haiku)
 
 ## Preguntas abiertas (bloquean)
 - Acceso al sistema fuente: ¿API/exportación o interfaz autenticada? → conector real.

@@ -11,7 +11,7 @@ su cuenta, delega en los subagentes de `.claude/agents/` y hace avanzar el flujo
 | `lider-tecnico` | **opus** | Requisitos EARS, diseño, ADR, plan y revisión final | `docs/` |
 | `implementer` | **opus** | Código de producción | `app/`, `resources/`, `routes/`, `database/`, `config/` |
 | `seguridad` | **opus** | Revisión de seguridad y datos (bloqueante) | — (solo lectura) |
-| `disenador-ui` | sonnet | Pantallas, estados, catálogo shadcn | `docs/ui/` |
+| `disenador-ui` | **opus** | Pantallas, estados, catálogo shadcn | `docs/ui/` |
 | `qa-pruebas` | sonnet | Pruebas Pest primero | `tests/` |
 | `guardian-memoria` | haiku | Mantener `MEMORY.md` ≤ 50 líneas | `MEMORY.md` |
 

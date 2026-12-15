@@ -29,7 +29,7 @@ cerrar cada tarea (lo hace `guardian-memoria`). Solo estado vigente.
 
 Ver **`docs/orchestration.md`**. La sesión principal orquesta y delega en los
 subagentes de `.claude/agents/`, cada uno con modelo fijo (no se usa Fable):
-`lider-tecnico` (opus) → `disenador-ui` (sonnet) / `qa-pruebas` (sonnet) →
+`lider-tecnico` (opus) → `disenador-ui` (opus) / `qa-pruebas` (sonnet) →
 `implementer` (opus) → `seguridad` (opus) → `lider-tecnico` (revisión) →
 `guardian-memoria` (haiku).
 
