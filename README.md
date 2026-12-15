@@ -19,6 +19,7 @@ confirmación**.
 - **Backend:** Laravel (PHP 8.3+)
 - **Puente:** Inertia 2
 - **Frontend:** React + TypeScript (vía Inertia)
+- **Gestor de paquetes (frontend):** pnpm
 - **Base de datos:** PostgreSQL
 - **Pruebas:** Pest
 - **Despliegue:** VPS propio (Hostinger)

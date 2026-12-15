@@ -2,6 +2,10 @@
 /vendor
 /node_modules
 
+# Lockfiles ajenos a pnpm (este proyecto usa pnpm-lock.yaml, que SÍ se versiona)
+package-lock.json
+yarn.lock
+
 # Entorno y secretos — NUNCA subir
 .env
 .env.*

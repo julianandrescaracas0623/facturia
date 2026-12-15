@@ -7,7 +7,7 @@ corriendo las herramientas y queda listo para tu VPS).
 ## Requisitos
 
 - PHP 8.3+ y Composer
-- Node 20+ y npm
+- Node 20+ y pnpm (`npm i -g pnpm` o `corepack enable pnpm`)
 - PostgreSQL
 - Git
 
@@ -42,7 +42,11 @@ Usando Laravel Breeze (incluye Inertia + React y el andamiaje de auth):
 ```bash
 composer require laravel/breeze --dev
 php artisan breeze:install react --typescript
-npm install
+
+# Breeze puede instalar con npm por defecto; pásate a pnpm:
+rm -rf node_modules package-lock.json
+pnpm install
+pnpm run build   # o pnpm dev en desarrollo
 ```
 
 ## 4. Base de datos
@@ -71,7 +75,7 @@ interfaces a implementaciones (inversión de dependencias).
 ## 6. Correr
 
 ```bash
-npm run dev      # Vite
+pnpm dev         # Vite
 php artisan serve
 ```
 
