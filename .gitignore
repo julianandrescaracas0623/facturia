@@ -34,3 +34,16 @@ Thumbs.db
 # Pruebas
 .phpunit.result.cache
 /coverage
+
+# Laravel (starter kit)
+/.phpunit.cache
+/bootstrap/ssr
+/storage/pail
+/.fleet
+/.nova
+/.zed
+.phpactor.json
+auth.json
+Homestead.json
+Homestead.yaml
+.env.backup
