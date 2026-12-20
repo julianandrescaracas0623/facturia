@@ -28,7 +28,8 @@ El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
 - **L — Sustitución de Liskov:** cualquier implementación del conector cumple el
   mismo contrato (real, de laboratorio, o *fake* para pruebas).
 - **I — Segregación de interfaces:** contratos chicos y específicos
-  (`LeeFacturas`, `EnviaCuv`) en vez de una interfaz gigante.
+  (`LeePendientesFacturar`, `LeeFacturasSinCuv`, futuro `EnviaCuv`) en vez de
+  una interfaz gigante (ADR 0004).
 - **D — Inversión de dependencias:** la aplicación depende de *interfaces*
   (`SistemaFuente`), no de la clase concreta; Laravel inyecta la implementación.
 
@@ -37,23 +38,34 @@ El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
 ```
 app/
 ├── Domain/                 # Dominio puro, sin dependencias de framework
+│   ├── Compartido/
+│   │   └── Dinero.php                  # COP en centavos enteros (ADR 0004)
+│   ├── Eps/
+│   │   └── Eps.php
+│   ├── Consultas/
+│   │   ├── Consulta.php
+│   │   └── ReglasCompletitud.php      # RN-01 (pendiente)
 │   ├── Facturacion/
 │   │   ├── Factura.php
-│   │   └── ReglasCompletitud.php      # RN-01
+│   │   ├── EstadoCuv.php
+│   │   └── PendienteFacturar.php
 │   └── Cuv/
 │       └── CatalogoRechazos.php        # RN-02
 ├── Application/
 │   ├── Actions/            # Un caso de uso por clase
 │   │   ├── ListarPendientesFacturar.php
-│   │   ├── ListarConsultasIncompletas.php
+│   │   ├── ListarConsultasAbiertas.php
 │   │   ├── CerrarConsultasCompletas.php
 │   │   └── EnviarCuv.php
-│   └── DTO/                # Objetos de transferencia inmutables
+│   ├── DTO/                # Objetos de transferencia inmutables
+│   └── SistemaFuente/      # Puertos (ADR 0004): contratos chicos + SistemaFuente compuesto
+│       ├── SistemaFuente.php           # extends LeePendientesFacturar, LeeConsultasAbiertas, ...
+│       ├── LeePendientesFacturar.php
+│       └── FuenteNoDisponible.php      # Excepción del contrato (RF-00.2)
 ├── Infrastructure/
 │   ├── SistemaFuente/
-│   │   ├── SistemaFuente.php           # Interfaz (contrato)
-│   │   ├── ClienteHttpSistemaFuente.php# Implementación real
-│   │   └── FakeSistemaFuente.php       # Para pruebas
+│   │   ├── ClienteHttpSistemaFuente.php# Implementación real (pendiente)
+│   │   └── FakeSistemaFuente.php       # En memoria (local/testing)
 │   ├── Renombrador/
 │   └── Llm/
 ├── Http/
