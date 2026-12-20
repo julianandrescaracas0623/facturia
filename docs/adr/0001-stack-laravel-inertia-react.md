@@ -32,5 +32,5 @@ PostgreSQL (stack de un proyecto previo).
 
 - El mundo Blade (vistas/partials) queda minimizado; el aprendizaje de Laravel se
   centra en routing, contenedor/DI, Eloquent, validación, colas y scheduler.
-- Hay que decidir el *starter* de autenticación (p. ej. Breeze React) — ver `SETUP.md`.
+- *Starter* de autenticación: resuelto en ADR 0002 (starter kit React de Laravel 12).
 - TypeScript añade una curva inicial a cambio de seguridad de tipos en el front.
