@@ -2,6 +2,7 @@
 
 use App\Application\Canal\Canal;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\TipoMensaje;
 use App\Infrastructure\Canal\Telegram\NormalizadorTelegram;
 use Tests\Support\TelegramFixtures;
@@ -89,3 +90,79 @@ it('RF-06.11 soporte: descarta el mensaje sin message_id utilizable', function (
     'ausente' => [null],
     'cadena vacía' => [''],
 ]);
+
+it('RF-11.16 normaliza una pulsación válida de su propio chat privado', function () {
+    $p = (new NormalizadorTelegram)->normalizarPulsacion(TelegramFixtures::update('callback'));
+
+    expect($p)->toBeInstanceOf(PulsacionBoton::class)
+        ->and($p->canal)->toBe(Canal::Telegram)
+        ->and($p->identidad)->toBe('900001')
+        ->and($p->token)->toBe('Tk3-_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ab')
+        ->and($p->idPulsacion)->toBe('CBQ-0001');
+});
+
+it('RF-11.16 descarta pulsaciones que no son del propio chat privado o con datos sin formato', function (Closure $mutar) {
+    $update = TelegramFixtures::update('callback');
+    $mutar($update);
+
+    expect((new NormalizadorTelegram)->normalizarPulsacion($update))->toBeNull();
+})->with([
+    'chat de grupo' => [function (array &$u) {
+        $u['callback_query']['message']['chat']['type'] = 'group';
+    }],
+    'supergrupo' => [function (array &$u) {
+        $u['callback_query']['message']['chat']['type'] = 'supergroup';
+    }],
+    'from.id distinto de chat.id' => [function (array &$u) {
+        $u['callback_query']['from']['id'] = 900002;
+    }],
+    'from.is_bot' => [function (array &$u) {
+        $u['callback_query']['from']['is_bot'] = true;
+    }],
+    'sin message' => [function (array &$u) {
+        unset($u['callback_query']['message']);
+    }],
+    'mensaje inaccesible (date = 0)' => [function (array &$u) {
+        $u['callback_query']['message']['date'] = 0;
+    }],
+    'con inline_message_id' => [function (array &$u) {
+        $u['callback_query']['inline_message_id'] = 'INLINE-0001';
+    }],
+    'con game_short_name' => [function (array &$u) {
+        $u['callback_query']['game_short_name'] = 'juego';
+    }],
+    'sin id de pulsación' => [function (array &$u) {
+        $u['callback_query']['id'] = '';
+    }],
+    'data vacía' => [function (array &$u) {
+        $u['callback_query']['data'] = '';
+    }],
+    'sin data' => [function (array &$u) {
+        unset($u['callback_query']['data']);
+    }],
+    'data de 44 caracteres' => [function (array &$u) {
+        $u['callback_query']['data'] = str_repeat('A', 44);
+    }],
+    'data de 65 bytes' => [function (array &$u) {
+        $u['callback_query']['data'] = str_repeat('A', 65);
+    }],
+    'data con dos puntos' => [function (array &$u) {
+        $u['callback_query']['data'] = str_repeat('A', 40).'ab:c';
+    }],
+    'data con espacios' => [function (array &$u) {
+        $u['callback_query']['data'] = str_repeat('A', 40).'a b';
+    }],
+    'data con JSON' => [function (array &$u) {
+        $u['callback_query']['data'] = '{"accion":"reintentar","id":1}';
+    }],
+    'data no cadena' => [function (array &$u) {
+        $u['callback_query']['data'] = 12345;
+    }],
+]);
+
+it('RF-11.16 un mensaje de texto no es una pulsación y una pulsación no es un mensaje', function () {
+    $n = new NormalizadorTelegram;
+
+    expect($n->normalizarPulsacion(TelegramFixtures::update('texto')))->toBeNull()
+        ->and($n->normalizar(TelegramFixtures::update('callback')))->toBeNull();
+});

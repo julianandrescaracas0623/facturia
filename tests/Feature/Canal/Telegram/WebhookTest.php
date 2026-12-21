@@ -4,6 +4,7 @@ use App\Application\Canal\Canal;
 use App\Application\Canal\MensajeEntrante;
 use App\Application\Canal\Respondedor;
 use App\Jobs\ProcesarMensajeJob;
+use App\Jobs\ProcesarPulsacionJob;
 use App\Models\IdentidadCanal;
 use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -222,4 +223,92 @@ it('M-4 la ruta del webhook tiene throttle y no está en el grupo web', function
 
     expect(collect($middleware)->contains(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:')))->toBeTrue()
         ->and($middleware)->not->toContain('web');
+});
+
+const TOKEN_BOTON_PRUEBA = 'Tk3-_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ab';
+
+/** Update de callback_query con update_id y chat.id dados (ids ficticios). */
+function pulsacionDe(int $updateId, int $chatId = 900001): array
+{
+    return TelegramFixtures::update('callback', [
+        'update_id' => $updateId,
+        'callback_query' => ['from' => ['id' => $chatId], 'message' => ['chat' => ['id' => $chatId]]],
+    ]);
+}
+
+it('RF-11.16 no encola callback_query inválidos', function (Closure $mutar) {
+    $update = pulsacionDe(700601);
+    $mutar($update);
+
+    publicar($update)->assertOk();
+
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'grupo' => [function (array &$u) {
+        $u['callback_query']['message']['chat']['type'] = 'group';
+    }],
+    'from.id distinto de chat.id' => [function (array &$u) {
+        $u['callback_query']['from']['id'] = 900002;
+    }],
+    'data sin formato' => [function (array &$u) {
+        $u['callback_query']['data'] = '{"x":1}';
+    }],
+    'con inline_message_id' => [function (array &$u) {
+        $u['callback_query']['inline_message_id'] = 'INLINE-1';
+    }],
+]);
+
+it('RF-11.1 rechaza un callback_query sin el secreto', function () {
+    publicar(pulsacionDe(700602), null)->assertForbidden();
+
+    Queue::assertNothingPushed();
+});
+
+it('RF-11.16 encola cifrada la pulsación válida de una identidad autorizada, sin acusar desde el webhook', function () {
+    publicar(pulsacionDe(700603))->assertOk();
+
+    Queue::assertPushed(
+        ProcesarPulsacionJob::class,
+        fn (ProcesarPulsacionJob $job) => $job->pulsacion->canal === Canal::Telegram
+            && $job->pulsacion->identidad === '900001'
+            && $job->pulsacion->token === TOKEN_BOTON_PRUEBA
+            && $job->pulsacion->idPulsacion === 'CBQ-0001'
+            && $job instanceof ShouldBeEncrypted,
+    );
+    Queue::assertNotPushed(ProcesarMensajeJob::class);
+    Http::assertNothingSent(); // el acuse (answerCallbackQuery) lo hace el job (RF-11.12)
+});
+
+it('RF-11.2 y RF-11.16 descarta sin encolar la pulsación de una identidad no autorizada y no registra los datos del botón', function () {
+    $registros = [];
+    Log::listen(function (MessageLogged $evento) use (&$registros) {
+        $registros[] = $evento;
+    });
+
+    publicar(pulsacionDe(700604, 900099))->assertOk();
+
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+    expect($registros)->not->toBeEmpty()
+        ->and(json_encode($registros))->not->toContain(TOKEN_BOTON_PRUEBA);
+});
+
+it('RF-11.11 un update_id repetido de callback_query encola un solo job', function () {
+    publicar(pulsacionDe(700605))->assertOk();
+    publicar(pulsacionDe(700605))->assertOk();
+
+    Queue::assertPushed(ProcesarPulsacionJob::class, 1);
+});
+
+it('RF-11.16 el webhook no registra el token del botón en ningún log', function () {
+    $registros = [];
+    Log::listen(function (MessageLogged $evento) use (&$registros) {
+        $registros[] = $evento;
+    });
+
+    publicar(pulsacionDe(700606))->assertOk();
+    publicar(pulsacionDe(700607, 900099))->assertOk();
+
+    expect(json_encode($registros))->not->toContain(TOKEN_BOTON_PRUEBA);
 });

@@ -10,11 +10,13 @@ use App\Application\Agente\Modelo\ResultadoHerramienta;
 use App\Application\Agente\Modelo\Rol;
 use App\Application\Agente\Modelo\SolicitudModelo;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
+use App\Application\Canal\Actions\ProcesarPulsacionBoton;
 use App\Application\Canal\ArchivoDeclarado;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
 use App\Application\Canal\Respondedor;
 use App\Application\Canal\TipoMensaje;
@@ -111,6 +113,20 @@ final class EscenarioAgente
     public function procesar(MensajeEntrante $mensaje): void
     {
         app(ProcesarMensajeEntrante::class)($mensaje);
+    }
+
+    /** Pasa una pulsación de botón por el flujo completo del canal (ProcesarPulsacionBoton). */
+    public function pulsar(string $token, string $idPulsacion, string $identidad = self::IDENTIDAD, Canal $canal = Canal::Telegram): void
+    {
+        app(ProcesarPulsacionBoton::class)(new PulsacionBoton($canal, $identidad, $token, $idPulsacion));
+    }
+
+    /** Token del último botón de reintento enviado (null si no hubo). */
+    public function ultimoToken(): ?string
+    {
+        $con = $this->canal->enviadosConBotones();
+
+        return $con === [] ? null : $con[array_key_last($con)]['botones'][0]->token;
     }
 
     /** @return list<string> */
