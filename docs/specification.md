@@ -161,6 +161,7 @@ el cierre automático, que salió del alcance.
 - **RF-06.12** Si el agente agota `agente.max_iteraciones` llamadas al LLM sin una respuesta final, entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales.
 - **RF-06.13** El sistema deberá guardar cifrado en reposo el texto del historial de conversación.
 - **RF-06.14** Cuando un intercambio del historial supere `agente.historial.vigencia_min` minutos, el sistema deberá eliminarlo.
+- **RF-06.15** Si el LLM termina una respuesta sin completarla (rechazo, pausa o motivo de parada desconocido), entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales y sin ejecutar las herramientas de esa respuesta.
 
 **RF-07 Cerrar consultas completas — RETIRADO**
 
