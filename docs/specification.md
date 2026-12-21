@@ -185,8 +185,8 @@ queda reservado y no se reutiliza.
 - **RF-12.4** Cuando el usuario consulte la bitácora, el sistema deberá permitir filtrarla por rango de fechas, acción y resultado.
 
 **RF-13 Carga de soportes de radicación (caso 5)**
-- **RF-13.1** El sistema deberá leer la ruta de la lista de precios desde configuración (`config('soportes.lista_precios.ruta')`, alimentada por `.env`), sin valor por defecto en el código.
-- **RF-13.2** Si la ruta de la lista de precios no está configurada, el archivo no existe o no es legible, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
+- **RF-13.1** Cuando el usuario indique a Radi la ruta y el nombre del archivo de la lista de precios, el sistema deberá resolverlos dentro del directorio base permitido (`config('soportes.directorio_base')`, alimentado por `.env`, sin valor por defecto en el código).
+- **RF-13.2** Si el directorio base no está configurado, o el archivo indicado no existe, no es legible o no es un PDF válido, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
 - **RF-13.3** Si la ruta resuelta (incluidos enlaces simbólicos) queda fuera del directorio base permitido (`soportes.directorio_base`), entonces el sistema deberá rechazar la carga.
 - **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, tamaño, huella SHA-256 y destino en la fuente (registro de Radicación 2284). `[BLOQUEADO: P-05]`
 - **RF-13.9** Cuando el sistema cargue un soporte externo en el modal "Soportes de radicación Resolución 2284", el sistema deberá fijar la opción "Desde el sistema" en NO antes de adjuntar el archivo. `[BLOQUEADO: P-05]`
@@ -280,10 +280,13 @@ queda reservado y no se reutiliza.
 
 ## 6. Preguntas abiertas (a resolver antes de implementar lo que dependa)
 
-- [ ] **P-01** Inventario de pantallas/URLs de ihcehub para cada caso (pendientes,
-  facturadas, consultas abiertas, sin CUV, facturación electrónica, carga de
-  soportes); ¿cuáles exigen JavaScript?; ¿hay CAPTCHA o 2FA en el login?; ¿existe
-  un ambiente de pruebas de ihcehub? → conector real (ADR 0006).
+- [ ] **P-01** *(Parcial 2026-12-20)* **Login sin CAPTCHA ni 2FA** (confirmado por
+  el usuario). Falta el inventario de pantallas/URLs de cada caso (pendientes,
+  facturadas, consultas abiertas, sin CUV, detalle de factura con
+  fac.electronica/PSL, Radicación 2284): se obtendrá por **reconocimiento
+  automatizado** del sitio (comando local que inicia sesión, recorre el menú y
+  guarda el HTML fuera del repo) más capturas del usuario con PII tapada.
+  ¿Cuáles exigen JavaScript? ¿Existe ambiente de pruebas? → conector real (ADR 0006).
 - [x] **P-02** *(Resuelta 2026-12-20)* "fac.electronica" es un **módulo de ihcehub
   que aparece al abrir (clic) una factura**: muestra su estado de facturación
   electrónica.
@@ -299,9 +302,14 @@ queda reservado y no se reutiliza.
   2284** → doble clic en el registro → modal **"Soportes de radicación
   Resolución 2284"** → la opción **"Desde el sistema"** viene en **SÍ** por
   defecto; para un soporte externo Radi debe cambiarla a **NO** y adjuntar el
-  archivo. Por ahora **solo lista de precios**. **Falta:** ruta del archivo en
-  el servidor/equipo, formato (¿PDF?), y cómo identifica Radi a qué registro de
-  radicación se carga.
+  archivo. Por ahora **solo lista de precios**, en **PDF**; el usuario le
+  indica a Radi en el chat la **ruta y el nombre del archivo** (RF-13.1). Radi
+  localiza el registro de Radicación 2284 leyendo la tabla de esa pantalla
+  (scraping) y lo muestra en el dry-run para el ✅. **Falta:** (a) en qué equipo
+  vive el archivo (Radi corre en el VPS: el archivo debe estar en una carpeta
+  accesible desde el VPS, o enviarse como adjunto por Telegram); (b) con qué
+  dato identifica el usuario el registro (n.º de factura, radicado, EPS +
+  periodo…).
 - [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
   contrato/modalidad?) y reglas iniciales.
 - [x] **P-07** *(Resuelta 2026-12-20)* El catálogo RN-02 arranca vacío y el
