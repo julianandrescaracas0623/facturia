@@ -75,3 +75,17 @@ it('RF-17.4 la referencia es opaca y no contiene URL ni token', function (string
 it('RF-17.4 ignora ediciones y mensajes de bots', function (string $fixture) {
     expect(normalizar($fixture))->toBeNull();
 })->with(['editado', 'de_bot']);
+
+it('RF-06.11 soporte: descarta el mensaje sin message_id utilizable', function (mixed $id) {
+    $update = TelegramFixtures::update('texto');
+    if ($id === null) {
+        unset($update['message']['message_id']);
+    } else {
+        $update['message']['message_id'] = $id;
+    }
+
+    expect((new NormalizadorTelegram)->normalizar($update))->toBeNull();
+})->with([
+    'ausente' => [null],
+    'cadena vacía' => [''],
+]);
