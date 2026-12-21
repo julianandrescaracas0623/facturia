@@ -1,6 +1,6 @@
 # ADR 0011 — Botón "Reintentar" y pulsaciones de botón neutrales al canal
 
-- **Estado:** Propuesta (T4b, plan `docs/plans/fase-1.md` §7)
+- **Estado:** Aceptada (T4b, plan `docs/plans/fase-1.md` §7)
 - **Fecha:** 2026-12-21
 - **Relación:** aplica ADR 0009 (puerto `CanalMensajeria`, respuesta de botón
   normalizada) y ADR 0010 (motor, idempotencia por mensaje, historial). Prepara

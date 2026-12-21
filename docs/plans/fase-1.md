@@ -1053,7 +1053,7 @@ Pruebas de soporte sin ID nuevo:
 
 - `database/migrations/xxxx_create_reintentos_pendientes_table.php` — `canal`,
   `identidad`, `token_hash` (char 64, único), `pregunta` (text, cast
-  `encrypted`), `id_mensaje_origen`, `expira_en`, `usado_en`, `pulsacion_id`,
+  `encrypted`), `expira_en`, `usado_en`, `pulsacion_id`,
   `anulado_en` (nullables), timestamps; índice (canal, identidad).
 - `app/Models/ReintentoPendiente.php` — `Prunable` (vencidos hace más de
   `vigencia_min`); `model:prune` en `routes/console.php` junto al del historial.
@@ -1127,3 +1127,19 @@ y pruebas de `Respondedor` ajustadas a `?Respuesta`.
    requisitos RF-11.4/.5/.6).
 7. **Neutralidad de canal:** puerto genérico sin términos de Telegram; prueba
    `arch`.
+
+### 7.9 T4b — desvíos aceptados en la revisión
+
+- `ProcesarMensajeEntrante` recibe `Reintentos` y `ClockInterface` obligatorios
+  (la anulación usa el reloj PSR-20, como el resto del motor).
+- `consumir`: UPDATE condicional y luego lectura de la fila usada con el mismo
+  `pulsacion_id`; el reintento del job recibe el mismo mensaje sintético aunque
+  el botón ya haya vencido (la pulsación ganó dentro de plazo).
+- `ofrecer` anula e inserta en una transacción.
+- `normalizarPulsacion` limita `callback_query.id` a 128 caracteres (tamaño de
+  la columna `pulsacion_id`).
+- El webhook toma el tipo de chat de `message` o de `callback_query.message`
+  (RF-11.3 antes de normalizar; el normalizador lo vuelve a exigir).
+- La anulación por mensaje nuevo se verifica de punta a punta (RF-11.14, caso
+  "anulado por un mensaje nuevo del usuario"); no hace falta prueba unitaria
+  aparte.

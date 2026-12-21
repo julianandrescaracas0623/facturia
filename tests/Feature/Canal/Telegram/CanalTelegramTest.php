@@ -1,7 +1,10 @@
 <?php
 
+use App\Application\Canal\Boton;
+use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\CanalNoDisponible;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -136,3 +139,51 @@ it('M-2 el cliente HTTP no sigue redirecciones', function () {
     Http::assertSentCount(1);
     Http::assertNotSent(fn ($r) => str_contains($r->url(), 'otro-host.invalid'));
 });
+
+const TOKEN_BOTON_TG = 'Tk3-_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789ab';
+
+it('contrato: enviarTextoConBotones llama sendMessage con inline_keyboard y el token como callback_data', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => []])]);
+
+    canalTelegram()->enviarTextoConBotones('900001', 'No pude consultar.', new Boton('Reintentar', TOKEN_BOTON_TG));
+
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/sendMessage')
+        && (string) $r['chat_id'] === '900001'
+        && $r['text'] === 'No pude consultar.'
+        && $r['reply_markup']['inline_keyboard'] === [[['text' => 'Reintentar', 'callback_data' => TOKEN_BOTON_TG]]]);
+});
+
+it('contrato: acusarPulsacion llama answerCallbackQuery con el id de la pulsación y sin texto', function () {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+
+    canalTelegram()->acusarPulsacion(new PulsacionBoton(Canal::Telegram, '900001', TOKEN_BOTON_TG, 'CBQ-0001'));
+
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/answerCallbackQuery')
+        && $r['callback_query_id'] === 'CBQ-0001'
+        && ! isset($r['text']));
+});
+
+it('RF-11.10 los botones fallan saneados y sin token del bot en excepciones ni logs', function (string $operacion) {
+    $registros = [];
+    Log::listen(function ($evento) use (&$registros) {
+        $registros[] = $evento->message.' '.json_encode($evento->context);
+    });
+    Http::fake(fn () => throw new ConnectionException('cURL error 6: https://api.telegram.org/bot'.TOKEN_PRUEBA.'/'.$operacion));
+
+    try {
+        if ($operacion === 'sendMessage') {
+            canalTelegram()->enviarTextoConBotones('900001', 'hola', new Boton('Reintentar', TOKEN_BOTON_TG));
+        } else {
+            canalTelegram()->acusarPulsacion(new PulsacionBoton(Canal::Telegram, '900001', TOKEN_BOTON_TG, 'CBQ-0001'));
+        }
+        $error = null;
+    } catch (Throwable $e) {
+        $error = $e;
+    }
+
+    expect($error)->toBeInstanceOf(CanalNoDisponible::class)
+        ->and($error->getPrevious())->toBeNull()
+        ->and($error->getMessage())->not->toContain(TOKEN_PRUEBA)
+        ->and($error->getTraceAsString())->not->toContain(TOKEN_PRUEBA)
+        ->and(implode("\n", $registros))->not->toContain(TOKEN_PRUEBA);
+})->with(['sendMessage', 'answerCallbackQuery']);

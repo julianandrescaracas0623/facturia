@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Webhooks;
 
+use App\Application\Canal\Canal;
 use App\Application\Canal\ListaBlanca;
 use App\Http\Controllers\Controller;
 use App\Infrastructure\Canal\Telegram\NormalizadorTelegram;
 use App\Infrastructure\Canal\Telegram\VerificadorSecreto;
 use App\Jobs\ProcesarMensajeJob;
+use App\Jobs\ProcesarPulsacionJob;
+use Closure;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +21,7 @@ use Throwable;
 
 /**
  * Webhook de Telegram. Responde rápido y encola (RF-11.12); nunca registra el
- * cuerpo de la actualización.
+ * cuerpo de la actualización ni los datos de un botón (`callback_query.data`).
  */
 final class TelegramWebhookController extends Controller
 {
@@ -46,7 +49,7 @@ final class TelegramWebhookController extends Controller
         $update = $request->json()->all();
 
         // RF-11.3: solo chats privados (lo demás se acepta y se descarta).
-        $tipoChat = data_get($update, 'message.chat.type');
+        $tipoChat = data_get($update, 'message.chat.type') ?? data_get($update, 'callback_query.message.chat.type');
         if ($tipoChat !== null && $tipoChat !== 'private') {
             return $this->aceptado();
         }
@@ -57,19 +60,46 @@ final class TelegramWebhookController extends Controller
             return $this->aceptado();
         }
 
-        // RF-17.4 / RF-11.12: se encola el mensaje normalizado, no el update crudo.
+        // RF-17.4 / RF-11.12: se encola lo normalizado, no el update crudo.
+        // RF-11.16: una pulsación inválida se descarta sin encolar.
+        if (array_key_exists('callback_query', $update)) {
+            $pulsacion = $normalizador->normalizarPulsacion($update);
+            if ($pulsacion === null) {
+                return $this->aceptado();
+            }
+
+            return $this->encolar($listaBlanca, $bus, $updateId, $pulsacion->canal, $pulsacion->identidad, 'pulsacion', fn () => new ProcesarPulsacionJob($pulsacion));
+        }
+
         $mensaje = $normalizador->normalizar($update);
         if ($mensaje === null) {
             return $this->aceptado();
         }
 
-        // RF-11.2 / RF-17.5: lista blanca antes de encolar (se repite en
-        // ProcesarMensajeEntrante como defensa en profundidad). Sin contenido en el log.
-        if ($listaBlanca->usuarioAutorizado($mensaje->canal, $mensaje->identidad) === null) {
+        return $this->encolar($listaBlanca, $bus, $updateId, $mensaje->canal, $mensaje->identidad, $mensaje->tipo->value, fn () => new ProcesarMensajeJob($mensaje));
+    }
+
+    /**
+     * Lista blanca, deduplicación por update_id y encolado.
+     *
+     * @param  Closure(): object  $crearJob
+     */
+    private function encolar(
+        ListaBlanca $listaBlanca,
+        Dispatcher $bus,
+        int $updateId,
+        Canal $canal,
+        string $identidad,
+        string $tipo,
+        Closure $crearJob,
+    ): JsonResponse {
+        // RF-11.2 / RF-17.5: lista blanca antes de encolar (se repite en la
+        // acción como defensa en profundidad). Sin contenido en el log.
+        if ($listaBlanca->usuarioAutorizado($canal, $identidad) === null) {
             $this->logger->warning('Mensaje de identidad no autorizada descartado.', [
-                'canal' => $mensaje->canal->value,
-                'identidad' => $mensaje->identidad,
-                'tipo' => $mensaje->tipo->value,
+                'canal' => $canal->value,
+                'identidad' => $identidad,
+                'tipo' => $tipo,
             ]);
 
             return $this->aceptado();
@@ -85,7 +115,7 @@ final class TelegramWebhookController extends Controller
         // Si encolar falla, se olvida la marca para que el reintento de
         // Telegram (tras el 5xx) no se descarte como duplicado.
         try {
-            $bus->dispatch(new ProcesarMensajeJob($mensaje));
+            $bus->dispatch($crearJob());
         } catch (Throwable $e) {
             Cache::forget($claveDedupe);
 

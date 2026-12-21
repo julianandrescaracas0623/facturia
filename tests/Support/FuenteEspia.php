@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Application\SistemaFuente\FuenteNoDisponible;
 use App\Application\SistemaFuente\SistemaFuente;
 use App\Domain\Compartido\RangoFechas;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
@@ -15,6 +16,9 @@ final class FuenteEspia implements SistemaFuente
 {
     public int $lecturas = 0;
 
+    /** Simula la fuente caída (FuenteNoDisponible) hasta que se vuelva a poner en false. */
+    public bool $caida = false;
+
     /** Se ejecuta en cada lectura (p. ej. para avanzar el reloj simulado). */
     public ?Closure $alLeer = null;
 
@@ -23,6 +27,7 @@ final class FuenteEspia implements SistemaFuente
     public function pendientesPorFacturar(): array
     {
         $this->lecturas++;
+        $this->verificar();
 
         return $this->fake->pendientesPorFacturar();
     }
@@ -30,6 +35,7 @@ final class FuenteEspia implements SistemaFuente
     public function consultasAbiertas(): array
     {
         $this->lecturas++;
+        $this->verificar();
 
         return $this->fake->consultasAbiertas();
     }
@@ -37,6 +43,7 @@ final class FuenteEspia implements SistemaFuente
     public function facturasSinCuv(): array
     {
         $this->lecturas++;
+        $this->verificar();
 
         return $this->fake->facturasSinCuv();
     }
@@ -44,10 +51,18 @@ final class FuenteEspia implements SistemaFuente
     public function facturasEmitidas(RangoFechas $rango): array
     {
         $this->lecturas++;
+        $this->verificar();
         if ($this->alLeer !== null) {
             ($this->alLeer)();
         }
 
         return $this->fake->facturasEmitidas($rango);
+    }
+
+    private function verificar(): void
+    {
+        if ($this->caida) {
+            throw FuenteNoDisponible::porFallo();
+        }
     }
 }

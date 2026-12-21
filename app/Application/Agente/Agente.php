@@ -15,8 +15,11 @@ use App\Application\Agente\Modelo\ResultadoHerramienta;
 use App\Application\Agente\Modelo\Rol;
 use App\Application\Agente\Modelo\SolicitudModelo;
 use App\Application\Agente\Privacidad\EnmascaradorDatosPaciente;
+use App\Application\Canal\Boton;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\Reintentos;
 use App\Application\Canal\Respondedor;
+use App\Application\Canal\Respuesta;
 use App\Application\Canal\TipoMensaje;
 use App\Application\SistemaFuente\FuenteNoDisponible;
 use DateTimeImmutable;
@@ -44,24 +47,45 @@ final readonly class Agente implements Respondedor
         private LimitesAgente $limites,
         private ClockInterface $reloj,
         private LoggerInterface $logger,
+        private Reintentos $reintentos,
     ) {}
 
-    public function responder(MensajeEntrante $mensaje): ?string
+    public function responder(MensajeEntrante $mensaje): ?Respuesta
+    {
+        [$texto, $preguntaReintento] = $this->responderTexto($mensaje);
+
+        if ($texto === null) {
+            return null;
+        }
+
+        // RF-00.6 / ADR 0011: solo la fuente caída ofrece el botón "Reintentar".
+        return $preguntaReintento === null
+            ? new Respuesta($texto)
+            : $this->conReintento($mensaje, $texto, $preguntaReintento);
+    }
+
+    /**
+     * Texto a enviar (null = nada) y, si el turno terminó con la fuente no
+     * disponible, la pregunta ya filtrada que se ofrece reintentar.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function responderTexto(MensajeEntrante $mensaje): array
     {
         // Voz, foto y documento llegan en T6–T9: texto fijo sin LLM.
         if ($mensaje->tipo !== TipoMensaje::Texto) {
-            return $this->mensajes->medioNoDisponible;
+            return [$this->mensajes->medioNoDisponible, null];
         }
 
         $previo = $this->historial->buscar($mensaje->canal, $mensaje->identidad, $mensaje->idMensaje);
         if ($previo !== null) {
             // RF-06.11: entregado → nada; guardado sin entregar → mismo texto, sin LLM.
-            return $previo->fueEntregado() ? null : $previo->respuesta;
+            return [$previo->fueEntregado() ? null : $previo->respuesta, null];
         }
 
         $texto = trim($mensaje->texto ?? '');
         if ($texto === '') {
-            return $this->mensajes->sinRespuesta;
+            return [$this->mensajes->sinRespuesta, null];
         }
 
         try {
@@ -70,7 +94,7 @@ final readonly class Agente implements Respondedor
             $turno = $this->ejecutarTurno($mensaje, $pregunta);
 
             if (! $turno['guardar']) {
-                return $turno['texto'];
+                return [$turno['texto'], $turno['motivo'] === 'fuente_no_disponible' ? $pregunta : null];
             }
 
             $reclamado = $this->historial->registrar(
@@ -91,11 +115,25 @@ final readonly class Agente implements Respondedor
                 'linea' => $e->getLine(),
             ]);
 
-            return $this->mensajes->sinRespuesta;
+            return [$this->mensajes->sinRespuesta, null];
         }
 
         // Otra ejecución ganó el reclamo: ella envía su respuesta.
-        return $reclamado ? $turno['texto'] : null;
+        return [$reclamado ? $turno['texto'] : null, null];
+    }
+
+    private function conReintento(MensajeEntrante $mensaje, string $texto, string $pregunta): Respuesta
+    {
+        try {
+            $token = $this->reintentos->ofrecer($mensaje->canal, $mensaje->identidad, $pregunta, $this->reloj->now());
+
+            return new Respuesta($texto, [new Boton('Reintentar', $token)]);
+        } catch (Throwable $e) {
+            // Sin botón, mismo texto. Solo metadatos (nunca la pregunta ni el token).
+            $this->logger->error('No se pudo ofrecer el botón Reintentar.', ['excepcion' => $e::class]);
+
+            return new Respuesta($texto);
+        }
     }
 
     public function marcarEntregada(MensajeEntrante $mensaje): void
@@ -104,7 +142,7 @@ final readonly class Agente implements Respondedor
     }
 
     /**
-     * @return array{texto: string, guardar: bool}
+     * @return array{texto: string, guardar: bool, motivo: string}
      */
     private function ejecutarTurno(MensajeEntrante $mensaje, string $pregunta): array
     {
@@ -136,7 +174,7 @@ final readonly class Agente implements Respondedor
                 'duracion_ms' => intdiv(hrtime(true) - $inicio, 1_000_000),
             ]);
 
-            return ['texto' => $texto, 'guardar' => $guardar];
+            return ['texto' => $texto, 'guardar' => $guardar, 'motivo' => $motivo];
         };
 
         while ($iteraciones < $this->limites->maxIteraciones) {

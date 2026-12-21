@@ -2,15 +2,20 @@
 
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\ArchivoDeclarado;
+use App\Application\Canal\Boton;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
+use App\Application\Canal\Reintentos;
 use App\Application\Canal\Respondedor;
+use App\Application\Canal\Respuesta;
 use App\Application\Canal\TipoMensaje;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use Psr\Log\AbstractLogger;
+use Symfony\Component\Clock\MockClock;
 
 /** Lista blanca doble: autoriza por el par (canal, identidad). */
 function listaBlanca(array $pares): ListaBlanca
@@ -40,16 +45,41 @@ function respondedorEspia(): object
 
         public ?CanalEnMemoria $canal = null;
 
-        public function responder(MensajeEntrante $mensaje): ?string
+        public function responder(MensajeEntrante $mensaje): ?Respuesta
         {
             $this->recibidos[] = $mensaje;
 
-            return $this->respuesta;
+            return $this->respuesta === null ? null : new Respuesta($this->respuesta);
         }
 
         public function marcarEntregada(MensajeEntrante $mensaje): void
         {
             $this->entregadas[] = ['mensaje' => $mensaje, 'enviadosAntes' => count($this->canal?->enviados() ?? [])];
+        }
+    };
+}
+
+/** Reintentos doble: registra las anulaciones (T4b, ADR 0011). */
+function reintentosEspia(): Reintentos
+{
+    return new class implements Reintentos
+    {
+        /** @var list<array{string, string}> */
+        public array $anulados = [];
+
+        public function ofrecer(Canal $canal, string $identidad, string $preguntaFiltrada, DateTimeImmutable $ahora): string
+        {
+            return str_repeat('A', 43);
+        }
+
+        public function anular(Canal $canal, string $identidad, DateTimeImmutable $ahora): void
+        {
+            $this->anulados[] = [$canal->value, $identidad];
+        }
+
+        public function consumir(PulsacionBoton $pulsacion, DateTimeImmutable $ahora): ?MensajeEntrante
+        {
+            return null;
         }
     };
 }
@@ -99,6 +129,8 @@ function accion(array $autorizados, ?CanalEnMemoria &$canal = null, ?object &$re
         canal: $canal,
         respondedor: $respondedor,
         logger: $logger,
+        reintentos: reintentosEspia(),
+        reloj: new MockClock('2026-12-20 15:30:00', 'UTC'),
     );
 }
 
@@ -220,9 +252,16 @@ it('RF-06.11 no marca la entrega si el envío falla', function () {
             throw new RuntimeException('Telegram caído');
         }
 
+        public function enviarTextoConBotones(string $identidad, string $texto, Boton ...$botones): void
+        {
+            throw new RuntimeException('Telegram caído');
+        }
+
+        public function acusarPulsacion(PulsacionBoton $pulsacion): void {}
+
         public function descargar(ReferenciaArchivo $referencia, string $rutaDestino): void {}
     };
-    $accion = new ProcesarMensajeEntrante(listaBlanca([['telegram', '900001']]), $canalQueFalla, $respondedor, loggerEspia());
+    $accion = new ProcesarMensajeEntrante(listaBlanca([['telegram', '900001']]), $canalQueFalla, $respondedor, loggerEspia(), reintentosEspia(), new MockClock);
 
     expect(fn () => $accion(mensaje()))->toThrow(RuntimeException::class)
         ->and($respondedor->entregadas)->toBe([]);

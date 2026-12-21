@@ -7,8 +7,10 @@ use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Agente\Modelo\RespuestaModelo;
 use App\Application\Agente\Modelo\SolicitudModelo;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
+use App\Application\Canal\Boton;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
 use App\Application\Canal\Respondedor;
 use App\Jobs\ProcesarMensajeJob;
@@ -95,6 +97,13 @@ it('RF-06.11 no vuelve a llamar al LLM ante un reintento del mismo mensaje', fun
                 }
                 $this->real->enviarTexto($identidad, $texto);
             }
+
+            public function enviarTextoConBotones(string $identidad, string $texto, Boton ...$botones): void
+            {
+                $this->real->enviarTextoConBotones($identidad, $texto, ...$botones);
+            }
+
+            public function acusarPulsacion(PulsacionBoton $pulsacion): void {}
 
             public function descargar(ReferenciaArchivo $referencia, string $rutaDestino): void {}
         };

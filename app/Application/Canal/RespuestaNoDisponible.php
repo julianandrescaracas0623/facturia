@@ -12,9 +12,9 @@ final class RespuestaNoDisponible implements Respondedor
 {
     public const TEXTO = 'Radi aún no está disponible.';
 
-    public function responder(MensajeEntrante $mensaje): ?string
+    public function responder(MensajeEntrante $mensaje): ?Respuesta
     {
-        return self::TEXTO;
+        return new Respuesta(self::TEXTO);
     }
 
     public function marcarEntregada(MensajeEntrante $mensaje): void

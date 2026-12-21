@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
+use App\Application\Canal\Actions\ProcesarPulsacionBoton;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
+use App\Application\Canal\Reintentos;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\EloquentListaBlanca;
+use App\Infrastructure\Canal\EloquentReintentos;
 use App\Infrastructure\Canal\Telegram\CanalTelegram;
 use App\Infrastructure\Canal\Telegram\VerificadorSecreto;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -65,9 +68,18 @@ final class CanalServiceProvider extends ServiceProvider
 
         $this->app->bind(ListaBlanca::class, EloquentListaBlanca::class);
 
-        $this->app->when([ProcesarMensajeEntrante::class, TelegramWebhookController::class])
+        // ADR 0011: vigencia leída al resolver (config vigente).
+        $this->app->bind(Reintentos::class, fn () => new EloquentReintentos(
+            max(1, (int) config('canal.reintento.vigencia_min', 10)),
+        ));
+
+        $this->app->when([ProcesarMensajeEntrante::class, ProcesarPulsacionBoton::class, TelegramWebhookController::class])
             ->needs(LoggerInterface::class)
             ->give(fn () => Log::channel('seguridad'));
+
+        $this->app->when(ProcesarPulsacionBoton::class)
+            ->needs('$botonVencido')
+            ->give(fn () => (string) config('canal.mensajes.boton_vencido'));
     }
 
     public function boot(): void

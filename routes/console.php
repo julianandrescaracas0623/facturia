@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ReintentoPendiente;
 use App\Models\TurnoConversacion;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -13,3 +14,6 @@ Artisan::command('inspire', function () {
 // Cada 10 min, para que un turno no sobreviva mucho más allá de la vigencia.
 // Requiere el cron `* * * * * php artisan schedule:run` (ver SETUP.md).
 Schedule::command('model:prune', ['--model' => [TurnoConversacion::class]])->everyTenMinutes();
+
+// ADR 0011: purga de botones "Reintentar" vencidos (vigencia en config/canal.php).
+Schedule::command('model:prune', ['--model' => [ReintentoPendiente::class]])->everyTenMinutes();

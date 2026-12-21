@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Infrastructure\Canal\Telegram;
 
 use App\Application\Canal\ArchivoDeclarado;
+use App\Application\Canal\Boton;
 use App\Application\Canal\Canal;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
 use App\Application\Canal\TipoMensaje;
 
@@ -14,10 +16,64 @@ use App\Application\Canal\TipoMensaje;
  * Traduce un `update` de la Bot API a MensajeEntrante (RF-17.4).
  *
  * Solo `message` de chats privados y de personas, con `message_id`: ediciones,
- * canales, bots y demás tipos de actualización devuelven null.
+ * canales, bots y demás tipos de actualización devuelven null. Las pulsaciones
+ * de botón (`callback_query`) van por `normalizarPulsacion` (RF-11.16).
  */
 final class NormalizadorTelegram
 {
+    private const MAX_ID_PULSACION = 128;
+
+    /**
+     * RF-11.16: solo pulsaciones del propio chat privado (`from.id` = `chat.id`),
+     * de personas, sobre un mensaje accesible y con `data` en el formato del
+     * token opaco. Botones de mensajes inline y de juegos se descartan.
+     *
+     * @param  array<string, mixed>  $update
+     */
+    public function normalizarPulsacion(array $update): ?PulsacionBoton
+    {
+        $pulsacion = $update['callback_query'] ?? null;
+        if (! is_array($pulsacion)) {
+            return null;
+        }
+
+        if (array_key_exists('inline_message_id', $pulsacion) || array_key_exists('game_short_name', $pulsacion)) {
+            return null;
+        }
+
+        $id = $pulsacion['id'] ?? null;
+        if (! is_string($id) || $id === '' || strlen($id) > self::MAX_ID_PULSACION) {
+            return null;
+        }
+
+        $de = $pulsacion['from'] ?? null;
+        if (! is_array($de) || ($de['is_bot'] ?? true) !== false || ! is_int($de['id'] ?? null)) {
+            return null;
+        }
+
+        $mensaje = $pulsacion['message'] ?? null;
+        if (! is_array($mensaje) || ! is_int($mensaje['date'] ?? null) || $mensaje['date'] <= 0) {
+            return null;
+        }
+
+        $chat = $mensaje['chat'] ?? null;
+        if (! is_array($chat) || ($chat['type'] ?? null) !== 'private' || ($chat['id'] ?? null) !== $de['id']) {
+            return null;
+        }
+
+        $token = $pulsacion['data'] ?? null;
+        if (! is_string($token) || ! Boton::tokenValido($token)) {
+            return null;
+        }
+
+        return new PulsacionBoton(
+            canal: Canal::Telegram,
+            identidad: (string) $chat['id'],
+            token: $token,
+            idPulsacion: $id,
+        );
+    }
+
     /** @param  array<string, mixed>  $update */
     public function normalizar(array $update): ?MensajeEntrante
     {
