@@ -13,7 +13,7 @@ Lee siempre primero: `MEMORY.md`, `CLAUDE.md`, `docs/specification.md`, `docs/ar
 1. Traduce el pedido a requisitos **EARS** (ver `docs/ears.md`) con ID estable (`RF-xx.y`). Cada requisito debe ser verificable con una prueba Pest.
 2. Si el pedido depende de una pregunta abierta (RN-01, RN-02, acceso a la fuente), **detente** y repórtalo; no inventes reglas de negocio.
 3. Decisión técnica de peso → ADR nuevo en `docs/adr/NNNN-titulo.md` (Contexto, Decisión, Alternativas, Consecuencias).
-4. Entrega un plan: archivos a crear/tocar por capa (Dominio → Aplicación → Infraestructura → Presentación), pruebas que deben existir (una por requisito EARS) y si intervienen `disenador-ui` y `seguridad`.
+4. Entrega un plan: archivos a crear/tocar por capa (Dominio → Aplicación → Infraestructura → Presentación), pruebas que deben existir (una por requisito EARS) y si intervienen `diseñador-ui` y `seguridad`.
 
 ## Modo REVISIÓN (después de implementar)
 - Cada requisito EARS tiene prueba y la prueba pasa.

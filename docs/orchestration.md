@@ -11,7 +11,7 @@ su cuenta, delega en los subagentes de `.claude/agents/` y hace avanzar el flujo
 | `lider-tecnico` | **opus** | Requisitos EARS, diseño, ADR, plan y revisión final | `docs/` |
 | `implementer` | **opus** | Código de producción | `app/`, `resources/`, `routes/`, `database/`, `config/` |
 | `seguridad` | **opus** | Revisión de seguridad y datos (bloqueante) | — (solo lectura) |
-| `disenador-ui` | **opus** | Pantallas, estados, catálogo shadcn | `docs/ui/` |
+| `diseñador-ui` | **opus** | Pantallas, estados, catálogo shadcn | `docs/ui/` |
 | `qa-pruebas` | sonnet | Pruebas Pest primero | `tests/` |
 | `guardian-memoria` | haiku | Mantener `MEMORY.md` ≤ 50 líneas | `MEMORY.md` |
 
@@ -21,7 +21,7 @@ No se usa Fable. Cada agente fija su modelo en el frontmatter (`model:`).
 
 ```
 1. lider-tecnico (PLAN)    → requisitos EARS en spec, ADR si aplica, plan
-2. disenador-ui            → (si hay UI) especificación de pantalla
+2. diseñador-ui            → (si hay UI) especificación de pantalla
 3. qa-pruebas              → pruebas Pest en rojo, una por requisito
 4. implementer             → código hasta verde
 5. seguridad               → revisión; CRÍTICO/ALTO vuelve a 4

@@ -42,9 +42,10 @@ Telegram (tercero fuera de Colombia).
    emisor, un solo uso y vencimiento a los **10 minutos** (RN-03, RF-11.5/.6).
    Valor técnico ajustable por configuración.
 5. **Privacidad en el chat:** solo cifras agregadas, números de factura y
-   códigos; los Excel se entregan por enlace firmado de 24 h al panel con login
-   + 2FA, nunca como adjunto (RN-07, RF-11.7/.8, RF-14). Pendiente de
-   ratificación (P-09).
+   códigos en el texto; los Excel detallados se envían como adjunto solo al chat
+   privado autorizado y Facturia borra su copia tras la entrega (RN-07,
+   RF-11.7/.8, RF-14). Decisión del usuario 2026-12-20; ratificación de la IPS
+   pendiente (P-09).
 6. **Panel web administrativo** (Laravel + Inertia + React ya montado, ADR
    0001/0002): base de conocimiento (aprobar propuestas), bitácora, lista blanca
    del bot, descarga de reportes. No es el canal del día a día.

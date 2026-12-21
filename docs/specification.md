@@ -134,7 +134,7 @@ el cierre automático, que salió del alcance.
 - **RF-05.1** Cuando el usuario pida el análisis de facturación electrónica de un rango de fechas, el sistema deberá informar por cada factura su estado ante el PSL: con CUV, rechazada o no enviada. `[BLOQUEADO: P-01]`
 - **RF-05.2** Si una factura tiene rechazo del validador, entonces el sistema deberá mostrar el código, la causa y la corrección sugerida según RN-02.
 - **RF-05.3** Si el código de rechazo no existe en el catálogo vigente (RN-02), entonces el sistema deberá marcarlo "sin corrección conocida" y registrar una propuesta de entrada de catálogo (RF-15.2).
-- **RF-05.4** Cuando el usuario solicite el reporte previo a radicación, el sistema deberá clasificar cada factura como lista o con riesgo de rechazo, indicando la causa. `[BLOQUEADO: P-06, P-07]`
+- **RF-05.4** Cuando el usuario solicite el reporte previo a radicación, el sistema deberá clasificar cada factura como lista o con riesgo de rechazo, indicando la causa. `[BLOQUEADO: P-06]`
 
 **RF-06 Agente conversacional (caso 8)**
 - **RF-06.1** Cuando el usuario haga una pregunta, el sistema deberá responder usando solo datos obtenidos por las herramientas registradas.
@@ -176,7 +176,7 @@ queda reservado y no se reutiliza.
 - **RF-11.5** Si se pulsa un botón de confirmación ya usado o con más de 10 minutos de emitido, entonces el sistema deberá rechazarlo sin ejecutar la acción.
 - **RF-11.6** Si un botón de confirmación se pulsa desde un `chat_id` distinto al que recibió la propuesta, entonces el sistema deberá rechazarlo sin ejecutar la acción.
 - **RF-11.7** El sistema deberá excluir de los mensajes de Telegram el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
-- **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviar por Telegram solo el enlace temporal al panel, nunca el archivo (RN-07).
+- **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviarlo como documento adjunto únicamente al chat privado autorizado que lo pidió (RN-07, RF-14).
 
 **RF-12 Panel web administrativo** (ADR 0005)
 - **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.
@@ -198,11 +198,11 @@ queda reservado y no se reutiliza.
 **RF-14 Reportes Excel (caso 7)**
 - **RF-14.1** Cuando el usuario pida un reporte detallado de RF-01, RF-02, RF-03, RF-04 o RF-05, el sistema deberá generar un archivo `.xlsx` con esos datos y la fecha/hora de consulta.
 - **RF-14.2** El sistema deberá guardar los Excel generados en almacenamiento privado, fuera del directorio público.
-- **RF-14.3** Cuando un Excel esté listo, el sistema deberá generar un enlace firmado que expira a las 24 horas.
-- **RF-14.4** Si el enlace se abre sin sesión autenticada con 2FA en el panel, entonces el sistema deberá exigir el inicio de sesión antes de entregar el archivo.
-- **RF-14.5** Si el enlace está vencido, entonces el sistema deberá negar la descarga.
-- **RF-14.6** Cuando venza un enlace, el sistema deberá eliminar el archivo asociado.
-- **RF-14.7** Cuando se descargue un Excel, el sistema deberá registrar en la bitácora usuario, reporte y fecha/hora.
+- **RF-14.3** Cuando un Excel esté listo, el sistema deberá enviarlo como documento adjunto de Telegram al chat privado autorizado que lo solicitó.
+- **RF-14.4** Si el chat de destino no está en la lista blanca o no es un chat privado, entonces el sistema deberá negar el envío del archivo.
+- **RF-14.5** Cuando Telegram confirme la entrega del archivo, el sistema deberá eliminarlo de su almacenamiento.
+- **RF-14.6** Si el envío del archivo a Telegram falla, entonces el sistema deberá informar el fallo al usuario y eliminar el archivo sin reenviarlo a otro destino.
+- **RF-14.7** Cuando se envíe un Excel, el sistema deberá registrar en la bitácora usuario, chat de destino, reporte y fecha/hora.
 - **RF-14.8** Cuando el usuario pida un reporte de historias clínicas, el sistema deberá generar el Excel con las columnas definidas para ese reporte. `[BLOQUEADO: P-11]`
 
 **RF-15 Base de conocimiento con aprobación humana** (ADR 0007)
@@ -220,8 +220,9 @@ queda reservado y no se reutiliza.
 - **RN-02 Catálogo de rechazos del validador (FEV-RIPS/PSL):** código de rechazo
   (p. ej. RVC/RVG…) → causa → corrección sugerida. Vive en la base de
   conocimiento; lo alimenta el negocio y crece con cada caso nuevo vía
-  propuestas aprobadas (RN-06). Base de RF-05.2, RF-05.3 y RF-08.3. Contenido
-  inicial pendiente (P-07).
+  propuestas aprobadas (RN-06). Base de RF-05.2, RF-05.3 y RF-08.3. **Arranca
+  vacío**: el usuario se lo enseña a Radi por Telegram (error → causa → solución)
+  y cada entrada rige tras su aprobación (P-07 resuelta).
 - **RN-03 Confirmación obligatoria:** ninguna escritura se ejecuta sin un "sí"
   explícito del usuario (botón en Telegram o acción en el panel) sobre un
   dry-run que muestra exactamente qué va a pasar. La confirmación cubre **solo**
@@ -237,11 +238,15 @@ queda reservado y no se reutiliza.
 - **RN-06 Aprendizaje supervisado:** el agente solo **propone** entradas de
   conocimiento; quedan vigentes únicamente cuando el usuario las aprueba. Todo
   cambio es versionado y queda en bitácora.
-- **RN-07 Privacidad por canal** *(decisión vigente, pendiente de ratificación,
-  P-09)*: en Telegram solo cifras agregadas, números de factura y códigos (EPS,
-  rechazo); los Excel con dato identificable se entregan por enlace temporal con
-  login + 2FA al panel; al proveedor LLM se le envían agregados y códigos, nunca
-  nombre, documento ni número de historia clínica.
+- **RN-07 Privacidad por canal** *(decidida por el usuario 2026-12-20)*: el
+  **texto** de los mensajes de Telegram lleva solo cifras agregadas, números de
+  factura y códigos (EPS, rechazo); los **Excel detallados** (pueden contener
+  dato identificable) se envían como **adjunto de Telegram** solo al chat privado
+  autorizado, y Facturia borra su copia tras la entrega. Riesgo aceptado: el
+  archivo queda en la nube de Telegram y en los dispositivos del usuario (los
+  chats con bots no tienen cifrado de extremo a extremo). Al proveedor LLM se le
+  envían agregados y códigos, nunca nombre, documento ni número de historia
+  clínica (el Excel se arma fuera del LLM).
 - **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
   facturación y radicación. Defensa en capas: instrucciones de sistema,
   herramientas solo del dominio, respuesta de rechazo estándar en primera
@@ -299,12 +304,14 @@ queda reservado y no se reutiliza.
   radicación se carga.
 - [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
   contrato/modalidad?) y reglas iniciales.
-- [ ] **P-07** RN-02: catálogo inicial de códigos de rechazo del validador.
+- [x] **P-07** *(Resuelta 2026-12-20)* El catálogo RN-02 arranca vacío y el
+  usuario lo enseña a Radi conversando (RF-15). RF-05.4 depende entonces de que
+  existan entradas vigentes, no de un catálogo previo.
 - [ ] **P-08** Umbral de timeout de la fuente y pausa mínima entre peticiones.
-- [ ] **P-09** Ratificación de RN-07 (Telegram solo agregados; Excel por enlace
-  de 24 h con login + 2FA; datos minimizados al proveedor LLM, que implica
-  transferencia internacional — Ley 1581) por el usuario y el responsable de
-  protección de datos de la IPS.
+- [ ] **P-09** *(Parcial 2026-12-20)* El usuario decidió recibir los Excel como
+  adjunto de Telegram (RN-07). Falta que el responsable de protección de datos
+  de la IPS ratifique el envío de datos identificables a Telegram y de datos
+  minimizados al proveedor LLM (transferencia internacional — Ley 1581).
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,

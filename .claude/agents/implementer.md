@@ -13,7 +13,7 @@ Lee primero: `MEMORY.md`, `CLAUDE.md`, `docs/architecture.md`, `docs/conventions
 - Capas: `app/Domain` (PHP puro, sin Laravel) → `app/Application/Actions` (un caso de uso por clase) → `app/Infrastructure` (implementa interfaces como `SistemaFuente`). Controladores delgados.
 - Inyección de dependencias por interfaz; bindings en un Service Provider.
 - DTOs inmutables (`readonly`) entre capas; nunca pases modelos Eloquent a la vista.
-- Frontend: **solo componentes shadcn/ui** del catálogo `docs/ui/components.md` (en `resources/js/components/ui`). Si falta uno, pídelo al `disenador-ui`; no inventes estilos sueltos. Rutas por nombre (Ziggy/`route()`), nunca URLs a mano.
+- Frontend: **solo componentes shadcn/ui** del catálogo `docs/ui/components.md` (en `resources/js/components/ui`). Si falta uno, pídelo al `diseñador-ui`; no inventes estilos sueltos. Rutas por nombre (Ziggy/`route()`), nunca URLs a mano.
 - Escrituras al sistema fuente: patrón Command con `proponer()` (dry-run) y `ejecutar()` solo tras confirmación, idempotente y con bitácora.
 - Seguridad: nunca leas ni imprimas `.env`, credenciales ni PII en logs; valida toda entrada con Form Requests.
 - pnpm, nunca npm. Ejecuta `php artisan test` (o `./vendor/bin/pest`) y `pnpm run build`/`pnpm run types` antes de reportar.

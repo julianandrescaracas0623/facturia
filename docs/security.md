@@ -30,9 +30,12 @@ son de diseño, no opcionales.
    vencimientos, descargas de Excel, cambios de lista blanca y de conocimiento.
 7. **Dato de paciente acotado por canal** (RN-07, pendiente de ratificación P-09):
    - **Telegram:** solo cifras agregadas, números de factura y códigos; nunca
-     nombre, documento ni historia clínica. Nada de adjuntos con PII.
-   - **Excel:** almacenamiento privado, enlace firmado de 24 h, login + 2FA,
-     borrado al vencer.
+     nombre, documento ni historia clínica en el texto de los mensajes.
+   - **Excel:** se envía como adjunto solo al chat privado de la lista blanca;
+     Facturia borra su copia tras la entrega. Riesgo aceptado por el usuario: el
+     archivo queda en la nube de Telegram y en sus dispositivos (sin cifrado de
+     extremo a extremo). Recomendado: 2FA en la cuenta de Telegram y bloqueo del
+     dispositivo.
    - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
      campos identificables antes de armar la solicitud (RF-06.7).
 8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).

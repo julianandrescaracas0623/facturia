@@ -5,7 +5,7 @@
 - PR #1-#3 mergeados. Backend RF-00.1/.2/.4, RF-01.1/.2, RF-03.1, RF-04.1 en verde.
 - Rama `docs/reorientacion-agente-telegram`: spec, roadmap, ADR 0005-0007 (PR #4 abierto,
   sin mergear). Retirados RF-07, RN-01, RF-03.2/.3 (cerrar consultas fuera de alcance, RN-09).
-- `.claude/agents/disenador-ui.md` con cambio local sin commitear (name con ñ; decidir).
+- Agente de UI se llama `diseñador-ui` (archivo `disenador-ui.md`), decisión del usuario.
 
 ## Siguiente paso
 - Usuario mergea PR de reorientación y responde P-01..P-05 (capturas con PII tapada, fuera del repo).
@@ -20,17 +20,18 @@
   `.env` (SISTEMA_FUENTE_URL). Escrituras solo envío PSL (RF-08) y soportes (RF-13), con
   confirmación ✅ y puertos propios (ADR 0006). Cuenta del responsable hasta usuario dedicado.
 - Base de conocimiento versionada; el agente propone, rige solo lo aprobado (RN-06, ADR 0007).
-- Privacidad RN-07 (por ratificar, P-09): Telegram solo cifras/códigos; Excel por enlace firmado
-  24 h + login 2FA; al LLM nunca nombre, documento ni historia clínica.
+- Privacidad RN-07: texto de Telegram solo cifras/códigos; Excel como ADJUNTO al chat privado
+  autorizado (decisión usuario; se borra la copia local); al LLM nunca PII. IPS ratifica (P-09).
+- Catálogo de errores PSL (RN-02) arranca vacío: el usuario lo enseña a Radi por chat (RF-15).
 - SistemaFuente = puertos de lectura en `App\Application\SistemaFuente`; Dinero en centavos;
   Fake solo local/testing; reloj PSR-20 (ADR 0004). EARS `RF-xx.y`, 1 req = 1 prueba.
 
 ## Agentes (modelo)
-- lider-tecnico, implementer, seguridad, disenador-ui (opus) · qa-pruebas (sonnet) · guardian-memoria (haiku)
+- lider-tecnico, implementer, seguridad, diseñador-ui (opus) · qa-pruebas (sonnet) · guardian-memoria (haiku)
 
 ## Preguntas abiertas (detalle en spec §6)
 - P-01 pantallas/acceso ihcehub. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
-- P-05 parcial (Radicación 2284 → modal → "Desde el sistema"=NO; falta ruta/formato) · P-06 reglas de soportes · P-07 catálogo rechazos (RN-02)
+- P-05 parcial (Radicación 2284 → modal → "Desde el sistema"=NO; falta ruta/formato) · P-06 reglas de soportes
 - P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
 - P-12 Renombrador EPS · P-13 evidencia autorización IPS · P-14 usuario dedicado
 

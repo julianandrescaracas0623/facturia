@@ -3,7 +3,7 @@
 Base: **shadcn/ui** (Radix UI + Tailwind CSS), incluido en el starter kit React
 de Laravel. Los componentes viven en `resources/js/components/ui/` (generados) y
 `resources/js/components/` (de dominio). Regla: **no se usa ningún componente ni
-estilo fuera de este catálogo**; para agregar uno, el `disenador-ui` lo registra
+estilo fuera de este catálogo**; para agregar uno, el `diseñador-ui` lo registra
 aquí primero.
 
 Instalar uno: `pnpm dlx shadcn@latest add <nombre>`

@@ -26,8 +26,8 @@ acotadas con confirmación.
 
 ## Fase 2 — Reportes Excel
 
-- [ ] Generación `.xlsx`, almacenamiento privado, enlace firmado de 24 h con
-      login + 2FA, borrado al vencer, descarga en bitácora (RF-14.1–.7, RF-11.8).
+- [ ] Generación `.xlsx` y envío como adjunto al chat privado autorizado; borrado
+      de la copia local tras la entrega; envío en bitácora (RF-14.1–.7, RF-11.8).
 - [ ] Reportes de historias clínicas (RF-14.8) — requiere P-11.
 - [ ] Ratificación de la política de privacidad (P-09).
 
