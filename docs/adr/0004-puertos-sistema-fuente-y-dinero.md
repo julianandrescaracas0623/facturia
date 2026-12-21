@@ -97,3 +97,6 @@ modela una fuente caída o lenta (RF-00.2) cuando el umbral aún no está defini
     `zend.exception_ignore_args=On` en producción.
   - Ligar el Fake exige además un driver explícito (`sistema_fuente.driver=fake`),
     para que un `APP_ENV=local` accidental en el VPS no muestre reportes vacíos.
+  - Verificar que `referencia` (pendientes y consultas) nunca sea un documento ni
+    una historia clínica del paciente: el agente la trata como identificador
+    permitido y el filtro de salida no la tapa (RF-11.7, ADR 0010).
