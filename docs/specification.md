@@ -439,7 +439,9 @@ activarlo (fase futura).
   de la IPS ratifique el envío de datos identificables a Telegram y de datos
   minimizados al proveedor LLM (transferencia internacional — Ley 1581), y
   también el envío de **fotos y PDF con dato identificable al proveedor LLM**,
-  que el usuario aceptó como riesgo (RN-07, ADR 0008).
+  que el usuario aceptó como riesgo (RN-07, ADR 0008). Incluye decidir la
+  **retención** de la organización en el proveedor LLM (estándar, reducida o
+  ZDR; ADR 0010 11.10).
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,
