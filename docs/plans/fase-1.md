@@ -564,6 +564,25 @@ de los bloques `redacted_thinking` y `fallback`; (e) si `strict` admite
 `pattern`. Lo que no se confirme sigue la salida prevista en ADR 0010 11.3,
 11.6 y 11.8 (sin improvisar API).
 
+**Resultado del paso 0 (2026-12-20, `anthropic-ai/sdk` v1.23.0; Guzzle 7.18 ya
+estaba en el proyecto, no se agrega restricción `guzzle:^7` aparte):**
+- (a) `new Anthropic\Client(apiKey: ..., requestOptions: [...])`, con
+  `#[\SensitiveParameter]`. Si se pasa `apiKey` explícita (aunque sea `''`) el
+  cliente **no** lee `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` ni perfiles `ant`
+  del entorno; si no se pasa nada, sí los lee → siempre pasar la key explícita.
+- (b) `RequestOptions` acepta `transporter` (PSR-18 `ClientInterface`) y
+  `maxRetries` (por defecto 2). Con `transporter` propio, `timeout` en
+  `RequestOptions` **lanza excepción**: el timeout se fija en el cliente Guzzle
+  (`timeout`/`connect_timeout`), como prevé el plan.
+- (c) `beta->messages->create(..., fallbacks: 'default'|array)` existe.
+- (d) `BetaRedactedThinkingBlock` (`type`, `data`); `BetaFallbackBlock` (`type`,
+  `from`, `to`, `trigger`).
+- (e) `BetaTool` tiene `strict`; no se confirmó soporte de `pattern` bajo
+  `strict` → **se quita `pattern` del esquema** de `pendientes_por_facturar` y
+  queda la revalidación en PHP (`Json::soloClaves` / validación de argumentos).
+- `composer audit` reporta 26 avisos en 7 paquetes preexistentes: se revisan en
+  un PR `chore` aparte.
+
 ### 6.1 Requisitos que cubre
 
 En el adaptador: **RF-06.5** (contrato de la solicitud: solo el catálogo,
