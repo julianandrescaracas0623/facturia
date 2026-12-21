@@ -3,8 +3,8 @@
 ## Estado (2026-12-20)
 - Facturia = motor del agente **Radi** (bot Telegram + panel web admin) sobre ihcehub.
 - PR #1-#3 mergeados. Backend RF-00.1/.2/.4, RF-01.1/.2, RF-03.1, RF-04.1 en verde.
-- Rama `docs/reorientacion-agente-telegram`: spec, roadmap, ADR 0005-0007 (commit hecho; PR
-  pendiente). Retirados RF-07, RN-01, RF-03.2/.3 (cerrar consultas fuera de alcance, RN-09).
+- Rama `docs/reorientacion-agente-telegram`: spec, roadmap, ADR 0005-0007 (PR #4 abierto,
+  sin mergear). Retirados RF-07, RN-01, RF-03.2/.3 (cerrar consultas fuera de alcance, RN-09).
 - `.claude/agents/disenador-ui.md` con cambio local sin commitear (name con ñ; decidir).
 
 ## Siguiente paso
@@ -36,7 +36,6 @@
 
 ## Trampas conocidas
 - Repo PÚBLICO: cero secretos, cero PII (fixtures HTML anonimizados), sin URL de la instancia.
-- En esta máquina Linux, `gh` y git HTTPS no están autenticados: el usuario corre `gh auth login`.
 - `.env` bloqueado para agentes: el usuario lo crea. Sin `.env`, Pest avisa phpdotenv (inofensivo).
 - PHP local 8.2 sin pdo_pgsql/intl/zip; CI 8.3; pruebas en SQLite :memory:
   (`APP_KEY=base64:… ./vendor/bin/pest`).
