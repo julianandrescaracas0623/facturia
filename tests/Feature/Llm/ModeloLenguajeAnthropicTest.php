@@ -411,7 +411,8 @@ it('soporte RF-06.9 la configuración inválida falla al resolver (falla cerrado
     expect($f->modelo())->toBeInstanceOf(ModeloLenguajeAnthropic::class);
 
     $f = AnthropicFake::crear([], $config);
-    expect(fn () => $f->modelo())->toThrow(Throwable::class);
+    // Exception y no Throwable: Pest trata un nombre que no es clase (interfaz) como mensaje esperado.
+    expect(fn () => $f->modelo())->toThrow(Exception::class);
 })->with([
     'esfuerzo fuera de low|medium|high' => [['esfuerzo' => 'extremo']],
     'esfuerzo vacío' => [['esfuerzo' => '']],
