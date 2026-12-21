@@ -7,6 +7,7 @@ use App\Application\Agente\Modelo\LlamadaHerramienta;
 use App\Application\Agente\Modelo\ModeloNoDisponible;
 use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Agente\PromptSistema;
+use App\Infrastructure\Llm\ClienteAnthropicFactory;
 use App\Infrastructure\Llm\ModeloLenguajeAnthropic;
 use App\Infrastructure\Llm\ParametrosAnthropic;
 use App\Jobs\ProcesarMensajeJob;
@@ -411,8 +412,7 @@ it('soporte RF-06.9 la configuración inválida falla al resolver (falla cerrado
     expect($f->modelo())->toBeInstanceOf(ModeloLenguajeAnthropic::class);
 
     $f = AnthropicFake::crear([], $config);
-    // Exception y no Throwable: Pest trata un nombre que no es clase (interfaz) como mensaje esperado.
-    expect(fn () => $f->modelo())->toThrow(Exception::class);
+    expect(fn () => $f->modelo())->toThrow(InvalidArgumentException::class);
 })->with([
     'esfuerzo fuera de low|medium|high' => [['esfuerzo' => 'extremo']],
     'esfuerzo vacío' => [['esfuerzo' => '']],
@@ -451,7 +451,12 @@ it('soporte RF-06.12 invariante de tiempos: las vueltas del agente caben en el t
     expect($c['timeout_s'] ?? null)->toBeInt()->toBeGreaterThan(0)
         ->and($c['max_reintentos'] ?? null)->toBeInt();
 
-    $peorCaso = config('agente.max_iteraciones') * $c['timeout_s'] * ($c['max_reintentos'] + 1) + 30;
+    // Por llamada: cada intento hasta timeout_s y, entre intentos, la espera del SDK
+    // acotada por ESPERA_MAX_REINTENTO_S (Retry-After del proveedor se descarta).
+    $porLlamada = $c['timeout_s'] * ($c['max_reintentos'] + 1) + $c['max_reintentos'] * ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S;
+    $peorCaso = config('agente.max_iteraciones') * $porLlamada + 30;
+
+    expect(ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S)->toBe(2.0);
 
     expect($peorCaso)->toBeLessThanOrEqual((new ProcesarMensajeJob(EscenarioAgente::mensaje()))->timeout);
 });
