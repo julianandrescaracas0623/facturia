@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Application\SistemaFuente\LeeConsultasAbiertas;
+use App\Application\SistemaFuente\LeeFacturasEmitidas;
 use App\Application\SistemaFuente\LeeFacturasSinCuv;
 use App\Application\SistemaFuente\LeePendientesFacturar;
+use App\Application\SistemaFuente\LimitesConsultaFuente;
 use App\Application\SistemaFuente\SistemaFuente;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
 use Illuminate\Contracts\Foundation\Application;
@@ -27,11 +29,17 @@ final class SistemaFuenteServiceProvider extends ServiceProvider
         LeePendientesFacturar::class,
         LeeConsultasAbiertas::class,
         LeeFacturasSinCuv::class,
+        LeeFacturasEmitidas::class,
     ];
 
     public function register(): void
     {
         $this->app->singleton(ClockInterface::class, fn () => new NativeClock);
+
+        // Tope de días del rango (RF-02.6): config por PR, sin `.env`.
+        $this->app->bind(LimitesConsultaFuente::class, fn () => new LimitesConsultaFuente(
+            (int) config('sistema_fuente.rango_max_dias', 31),
+        ));
 
         if ($this->app->environment(['local', 'testing'])) {
             $this->app->singleton(FakeSistemaFuente::class);
