@@ -45,7 +45,7 @@ final class EnmascaradorDatosPaciente
         .self::COLA_INDICADOR;
 
     /** 5–12 dígitos con separadores opcionales; una fecha ISO no cuenta. */
-    private const NUMERO = '(?!\d{4}-\d{2}-\d{2}(?!\d))\d(?:[.\s-]?\d){4,11}(?!\d)';
+    private const NUMERO = '(?!\d{4}-\d{2}-\d{2}(?!\d))\d(?:[.,\s-]?\d){4,11}(?!\d)';
 
     private const LISTA = '(?:\s{0,3}(?:[,;]|\s(?:y|e|o))\s{0,3}'.self::NUMERO.'){0,10}';
 
@@ -54,7 +54,7 @@ final class EnmascaradorDatosPaciente
     private const PASAPORTE = '/((?<![\p{L}\p{N}])pasaportes?'.self::COLA_INDICADOR.')'
         .'([a-z]{0,3}\d[a-z0-9-]{3,14})(?![\p{L}\p{N}])/iu';
 
-    private const MILES = '/(?<![\p{L}\p{N}$.,])(?<!\$\s)(?<!\$\x{00A0})\d{1,3}(?:[.\s]\d{3}){2,3}(?!\d|[.,]\d)/u';
+    private const MILES = '/(?<![\p{L}\p{N}$.,])(?<!\$\s)(?<!\$\x{00A0})\d{1,3}(?:[.,\s]\d{3}){2,3}(?!\d|[.,]\d)/u';
 
     private const NUMERO_SUELTO = '/(?<![\p{L}\p{N}$])(?<!\$\s)(?<!\$\x{00A0})\d{6,12}(?!\d)/u';
 

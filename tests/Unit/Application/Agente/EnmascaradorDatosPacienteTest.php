@@ -29,6 +29,9 @@ it('RF-16.15 enmascara documento e historia clínica en el texto del usuario', f
     'tarjeta de identidad' => ['tarjeta de identidad 1.002.003.004', '003.004'],
     'agrupación de miles sin indicador' => ['revisa a 1.023.456.789 hoy', '456.789'],
     'lista corta tras indicador' => ['HC 44556 y 77889', '77889'],
+    'miles con coma tras indicador' => ['doc 1,023,456,789', '456,789'],
+    'cc con miles con coma' => ['cc: 1,023,456', '023,456'],
+    'miles con coma sin indicador' => ['revisa a 1,023,456,789 hoy', '456,789'],
 ]);
 
 it('RF-16.15 tapa todos los números de una lista tras un indicador', function () {
@@ -51,6 +54,8 @@ it('RF-16.15 no toca montos, códigos, números de factura ni fechas', function 
     'monto con miles y espacio' => ['Total: $ 1.234.567.890'],
     'monto con miles sin espacio' => ['$1.234.567'],
     'monto con centavos' => ['$ 1.234.567,50'],
+    'monto con miles con coma' => ['$ 1,234,567'],
+    'monto con miles con coma sin espacio' => ['$1,234,567'],
     'fecha tras indicador y palabras' => ['historia clínica desde 2026-12-20'],
     'documento seguido de código de factura' => ['documento FE100200300'],
 ]);
