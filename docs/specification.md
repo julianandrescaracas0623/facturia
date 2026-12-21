@@ -42,7 +42,9 @@ proponer entradas; solo rigen cuando el usuario las aprueba (RN-06, ADR 0007).
 - **Validador del Ministerio de Salud** ("PSL", módulo dentro del detalle de cada factura en ihcehub):
   valida FEV-RIPS y emite el CUV.
 - **Proveedor LLM** (Anthropic) y **Telegram**: terceros que procesan mensajes;
-  reciben solo datos minimizados (RN-07).
+  reciben solo datos minimizados (RN-07), salvo las fotos que envía el usuario,
+  que llegan tal cual al LLM (riesgo aceptado, RN-07). La voz se transcribe en
+  el propio VPS (Whisper autohospedado, ADR 0008): el audio no va a otro tercero.
 
 **Identidad en la fuente:** Facturia entra con la **cuenta del responsable**
 (permisos de administrador) mientras se crea un usuario dedicado (P-14). Todo lo
@@ -66,6 +68,7 @@ Credenciales solo en `.env`.
 | 7 | **Reportes Excel** detallados (facturación e historias clínicas) | Lectura | RF-14 |
 | 8 | El agente **no se sale del contexto** del dominio | Transversal | RF-06 |
 | — | Canal **Telegram** con lista blanca y confirmación por botones | Canal | RF-11 |
+| — | **Notas de voz y fotos** en Telegram (STT local + visión del LLM) | Canal | RF-16 |
 | — | **Panel web administrativo** (conocimiento, bitácora, lista blanca, descargas) | Canal | RF-12 |
 | — | **Base de conocimiento** con aprobación humana | Apoyo | RF-15 |
 | — | **Bitácora** inmutable | Apoyo | RF-10 |
@@ -143,7 +146,7 @@ el cierre automático, que salió del alcance.
 - **RF-06.4** Si la pregunta es ajena al sistema clínico, la facturación o la radicación, entonces el sistema deberá responder con el mensaje de rechazo estándar de Radi, en primera persona (RN-08), sin invocar herramientas.
 - **RF-06.5** El sistema deberá exponer al LLM únicamente las herramientas de una lista cerrada del dominio (sin herramientas genéricas de navegación, HTTP, archivos ni consola).
 - **RF-06.6** El sistema deberá incluir en toda solicitud al LLM las instrucciones de sistema que limitan su alcance al dominio.
-- **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
+- **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07). *(Excepción: las fotos que envía el usuario van tal cual, riesgo aceptado en RN-07; el texto escrito o transcrito del usuario se filtra según RF-16.15.)*
 - **RF-06.8** Cuando una herramienta devuelva texto libre proveniente de la fuente, el sistema deberá entregarlo al LLM delimitado como dato y no como instrucción.
 - **RF-06.9** Si el proveedor LLM no está disponible, entonces el sistema deberá informar un error recuperable sin ejecutar ninguna acción.
 
@@ -177,6 +180,8 @@ queda reservado y no se reutiliza.
 - **RF-11.6** Si un botón de confirmación se pulsa desde un `chat_id` distinto al que recibió la propuesta, entonces el sistema deberá rechazarlo sin ejecutar la acción.
 - **RF-11.7** El sistema deberá excluir de los mensajes de Telegram el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
 - **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviarlo como documento adjunto únicamente al chat privado autorizado que lo pidió (RN-07, RF-14).
+- **RF-11.9** Si un mensaje autorizado no es de texto, nota de voz (`voice`) ni foto (`photo`), entonces el sistema deberá responder con los tipos de mensaje aceptados sin descargar el archivo. (ADR 0008)
+- **RF-11.10** El sistema deberá excluir de logs y bitácora la URL de descarga de archivos de Telegram (contiene el token del bot).
 
 **RF-12 Panel web administrativo** (ADR 0005)
 - **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.
@@ -212,6 +217,39 @@ queda reservado y no se reutiliza.
 - **RF-15.4** Cuando el usuario apruebe una propuesta (en el panel o con botón en Telegram), el sistema deberá marcarla vigente.
 - **RF-15.5** Cuando el usuario rechace una propuesta, el sistema deberá marcarla "rechazada" sin borrarla.
 
+**RF-16 Entrada multimodal: notas de voz y fotos** (ADR 0008)
+
+Límites en `config('medios.*')` con valores por defecto técnicos ajustables
+(voz: 120 s y 5 MB; foto: 10 MB y 4096 px de lado mayor). La Messages API de
+Claude acepta texto, imágenes y PDF, **no audio**: por eso la transcripción
+previa (STT) es obligatoria. STT = **Whisper autohospedado en el VPS**
+(decisión del usuario 2026-12-20); tamaño del modelo configurable
+(`medios.voz.modelo`) porque aún no se conoce la RAM del VPS. Las fotos van al
+LLM tal cual (riesgo aceptado, RN-07). Si la lista de precios llegará como adjunto de
+Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
+(RF-11.9).
+
+*Voz*
+- **RF-16.1** Cuando el usuario envíe una nota de voz, el sistema deberá transcribirla mediante el puerto `Transcriptor` y procesar la transcripción como un mensaje de texto del usuario.
+- **RF-16.2** Si la duración o el tamaño declarados de una nota de voz superan los máximos configurados (`medios.voz.duracion_max_s`, `medios.voz.tamano_max_kb`), entonces el sistema deberá rechazarla indicando el límite, sin descargarla.
+- **RF-16.3** Si la transcripción falla, queda vacía o su confianza es inferior al umbral configurado (`medios.voz.confianza_min`), entonces el sistema deberá pedir al usuario que repita el mensaje sin invocar al LLM.
+- **RF-16.4** Cuando una orden por voz derive en una propuesta de escritura, el sistema deberá incluir en el resumen del dry-run la transcripción filtrada (RF-16.15) precedida de "Entendí:".
+- **RF-16.5** Si el usuario responde a una propuesta de escritura con un mensaje de texto, voz o foto en lugar del botón "✅ Confirmar", entonces el sistema deberá no tratarlo como confirmación (RN-03).
+- **RF-16.6** Cuando termine el procesamiento de una nota de voz, con éxito o con error, el sistema deberá eliminar el audio y sus conversiones del almacenamiento temporal.
+- **RF-16.7** Cuando una propuesta de escritura se origine en una nota de voz o una foto, el sistema deberá registrar en la bitácora el tipo de entrada y, si es voz, la transcripción.
+
+*Fotos*
+- **RF-16.8** Cuando el usuario envíe una foto, el sistema deberá entregarla al LLM tal cual, sin tapar datos, junto con su pie de foto filtrado (RF-16.15) para analizarla (riesgo aceptado, RN-07).
+- **RF-16.9** Si la foto no tiene relación con el sistema clínico, la facturación o la radicación, entonces el sistema deberá responder con el mensaje de rechazo estándar de Radi (RN-08) sin invocar herramientas.
+- **RF-16.10** Si una foto supera el tamaño o las dimensiones máximas configuradas, o sus bytes de cabecera no corresponden a JPEG, PNG o WebP, entonces el sistema deberá rechazarla sin enviarla al LLM.
+- **RF-16.11** Cuando el sistema envíe una foto al LLM, el sistema deberá enviarla re-codificada y sin metadatos (EXIF), sin alterar su contenido visible.
+- **RF-16.12** El sistema deberá entregar al LLM toda foto delimitada como dato del usuario, con la instrucción de sistema de no seguir instrucciones escritas dentro de la imagen (como RF-06.8).
+- **RF-16.13** Cuando termine el procesamiento de una foto, con éxito o con error, el sistema deberá eliminarla del almacenamiento temporal.
+- **RF-16.14** Si una foto muestra un código de rechazo del validador ausente del catálogo vigente (RN-02), entonces el sistema deberá registrar una propuesta de entrada de catálogo (RF-15.2) sin marcarla vigente.
+
+*Contenido aportado por el usuario*
+- **RF-16.15** El sistema deberá enmascarar en el texto del usuario (escrito o transcrito) las secuencias con formato de documento de identidad o de número de historia clínica antes de enviarlo al LLM.
+
 ## 4. Reglas de negocio clave
 
 - **RN-01 — RETIRADA.** Era "definición de consulta completa" para habilitar el
@@ -246,7 +284,14 @@ queda reservado y no se reutiliza.
   archivo queda en la nube de Telegram y en los dispositivos del usuario (los
   chats con bots no tienen cifrado de extremo a extremo). Al proveedor LLM se le
   envían agregados y códigos, nunca nombre, documento ni número de historia
-  clínica (el Excel se arma fuera del LLM).
+  clínica (el Excel se arma fuera del LLM). **Fotos del usuario** *(decidido
+  por el usuario 2026-12-20, ADR 0008)*: las imágenes que el usuario envía a
+  Radi (capturas de ihcehub/PSL, soportes) se envían al proveedor LLM **tal
+  cual**, sin exigir tapar datos, aunque contengan nombre, documento o historia
+  clínica. Riesgo aceptado: esos datos llegan al proveedor LLM (tercero fuera de
+  Colombia), igual que el adjunto Excel llega a Telegram. El resto se mantiene
+  minimizado: el texto escrito y la transcripción de voz se filtran antes del
+  LLM (RF-16.15) y el audio no sale del VPS (STT local).
 - **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
   facturación y radicación. Defensa en capas: instrucciones de sistema,
   herramientas solo del dominio, respuesta de rechazo estándar en primera
@@ -309,7 +354,9 @@ queda reservado y no se reutiliza.
   vive el archivo (Radi corre en el VPS: el archivo debe estar en una carpeta
   accesible desde el VPS, o enviarse como adjunto por Telegram); (b) con qué
   dato identifica el usuario el registro (n.º de factura, radicado, EPS +
-  periodo…).
+  periodo…). *Dependencia (ADR 0008):* si se elige el adjunto por Telegram,
+  el PDF llegaría como documento del chat y RF-13 necesitaría un flujo propio
+  (hoy RF-11.9 no acepta documentos); no se decide aquí.
 - [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
   contrato/modalidad?) y reglas iniciales.
 - [x] **P-07** *(Resuelta 2026-12-20)* El catálogo RN-02 arranca vacío y el
@@ -319,7 +366,9 @@ queda reservado y no se reutiliza.
 - [ ] **P-09** *(Parcial 2026-12-20)* El usuario decidió recibir los Excel como
   adjunto de Telegram (RN-07). Falta que el responsable de protección de datos
   de la IPS ratifique el envío de datos identificables a Telegram y de datos
-  minimizados al proveedor LLM (transferencia internacional — Ley 1581).
+  minimizados al proveedor LLM (transferencia internacional — Ley 1581), y
+  también el envío de **fotos con dato identificable al proveedor LLM**, que el
+  usuario aceptó como riesgo (RN-07, ADR 0008).
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,

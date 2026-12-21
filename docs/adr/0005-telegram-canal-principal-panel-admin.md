@@ -61,9 +61,11 @@ Telegram (tercero fuera de Colombia).
   encaja con el uso móvil cotidiano; queda como canal secundario posible.
 - **Telegram con *long polling*:** no requiere HTTPS público, pero mantiene un
   proceso permanente; el VPS ya expone HTTPS, el webhook es más simple.
-- **Enviar Excel como adjunto de Telegram:** cómodo, pero deja datos
-  identificables de pacientes en servidores de un tercero sin control de
-  retención. Descartado.
+- **Excel por enlace firmado al panel (login + 2FA):** era la propuesta
+  inicial; protege mejor los datos identificables, pero el usuario prefirió la
+  comodidad del adjunto en Telegram y aceptó el riesgo (RN-07, 2026-12-20).
+  Descartado por decisión del usuario; se puede retomar si la IPS no ratifica
+  P-09.
 
 ## Consecuencias
 

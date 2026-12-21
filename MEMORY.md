@@ -23,6 +23,8 @@
 - Privacidad RN-07: texto de Telegram solo cifras/códigos; Excel como ADJUNTO al chat privado
   autorizado (decisión usuario; se borra la copia local); al LLM nunca PII. IPS ratifica (P-09).
 - Catálogo de errores PSL (RN-02) arranca vacío: el usuario lo enseña a Radi por chat (RF-15).
+- Multimodal (RF-16, ADR 0008, en redacción): fotos → Claude visión, sin tapar PII (riesgo aceptado
+  por usuario); voz → Whisper autohospedado en VPS (API no acepta audio), modelo configurable.
 - SistemaFuente = puertos de lectura en `App\Application\SistemaFuente`; Dinero en centavos;
   Fake solo local/testing; reloj PSR-20 (ADR 0004). EARS `RF-xx.y`, 1 req = 1 prueba.
 

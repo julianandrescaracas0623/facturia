@@ -23,6 +23,13 @@ acotadas con confirmación.
 - [ ] Caso 1 pendientes por facturar (RF-01), caso 2 facturadas y productividad
       (RF-02), caso 3 sin CUV (RF-04), consultas abiertas informativas (RF-03).
 - [ ] Criterios de "análisis" (RF-01.3, RF-02.4, RF-04.2) — requiere P-10.
+- [ ] Tipos de mensaje aceptados y URL de archivos fuera de logs (RF-11.9/.10).
+- [ ] **Notas de voz** (ADR 0008): puerto `Transcriptor` + `FakeTranscriptor`,
+      límites, reintento, borrado y "Entendí:" (RF-16.1–.7); servicio Whisper
+      autohospedado en el VPS con modelo configurable (small/medium según RAM).
+- [ ] **Fotos** (ADR 0008): análisis con visión del LLM, alcance, validación,
+      EXIF, inyección, borrado y propuesta de catálogo (RF-16.8–.14).
+- [ ] Filtro de documento/historia sobre texto y transcripción (RF-16.15).
 
 ## Fase 2 — Reportes Excel
 

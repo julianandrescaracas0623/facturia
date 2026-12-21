@@ -17,7 +17,7 @@ son de diseño, no opcionales.
    el agente queda a nombre de esa cuenta en la fuente; la bitácora de Facturia
    distingue qué hizo el agente.
 3. **Credenciales fuera del código.** Fuente (`SISTEMA_FUENTE_*`), Telegram
-   (`TELEGRAM_*`) y proveedor LLM viven solo en `.env` / gestor de secretos,
+   (`TELEGRAM_*`), proveedor LLM y STT externo (si llega a usarse) viven solo en `.env` / gestor de secretos,
    nunca en el repositorio ni en logs. Parámetros con `#[\SensitiveParameter]`.
    La cookie de sesión de ihcehub solo en caché cifrada.
 4. **Confirmación humana para escribir.** Ninguna escritura sin un "sí"
@@ -37,7 +37,12 @@ son de diseño, no opcionales.
      extremo a extremo). Recomendado: 2FA en la cuenta de Telegram y bloqueo del
      dispositivo.
    - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
-     campos identificables antes de armar la solicitud (RF-06.7).
+     campos identificables antes de armar la solicitud (RF-06.7). El texto
+     escrito y la transcripción de voz del usuario se filtran (RF-16.15).
+   - **Fotos del usuario:** van al proveedor LLM tal cual, sin exigir tapar
+     datos. Riesgo aceptado por el usuario (RN-07, ADR 0008): nombre, documento
+     o historia clínica visibles llegan al proveedor LLM. Ratificación de la IPS
+     pendiente dentro de P-09.
 8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).
 
 ## Canal Telegram
@@ -48,6 +53,34 @@ son de diseño, no opcionales.
 - `callback_data` lleva solo un identificador opaco de la propuesta.
 - Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
   principio 7.
+
+## Medios: notas de voz y fotos (ADR 0008, RF-16)
+
+- **Tipos aceptados:** texto, `voice` y `photo`. Lo demás se responde con los
+  tipos aceptados y no se descarga (RF-11.9). Documentos/PDF fuera hasta P-05(a).
+- **Validar antes de descargar o decodificar:** duración y tamaño declarados de
+  la voz (RF-16.2); tamaño, dimensiones y tipo real por bytes de cabecera de la
+  foto (RF-16.10). `ffmpeg` y el decodificador de imágenes procesan archivos no
+  confiables: argumentos fijos sin shell, tiempo máximo y límites previos.
+- **Almacenamiento temporal privado** (fuera de `public/`), nombre aleatorio,
+  borrado al terminar con éxito o con error (RF-16.6, RF-16.13) y purga
+  programada de huérfanos. Nunca en bitácora ni en logs; la transcripción
+  tampoco va a logs (sí a bitácora cuando origina una propuesta, RF-16.7).
+- **URL de descarga de Telegram:** incluye el token del bot; jamás se registra
+  (RF-11.10).
+- **STT = Whisper autohospedado en el VPS** (decisión del usuario): el audio no
+  sale del VPS hacia otro tercero (servicio en `127.0.0.1`/socket Unix). La
+  Messages API de Claude no acepta audio, por eso el STT previo es obligatorio.
+  Una API externa es solo plan B detrás del puerto `Transcriptor`; activarla
+  agregaría un tercero receptor de audio y exigiría nueva decisión del usuario y
+  entrar en P-09. El `FakeTranscriptor` falla cerrado fuera de `local`/`testing`.
+- **Fotos al LLM:** tal cual, sin tapar datos (riesgo aceptado, RN-07); solo se
+  re-codifican para quitar metadatos EXIF (ubicación, dispositivo) sin alterar
+  el contenido visible (RF-16.11). No se guardan.
+- **Inyección de instrucciones vía medios:** el texto dentro de una imagen y lo
+  dicho en un audio son **dato del usuario, no instrucción del sistema**
+  (RF-16.12, como RF-06.8). Ninguna entrada (voz, foto ni texto) confirma una
+  escritura: solo el botón ✅ (RF-16.5, RN-03).
 
 ## Agente (LLM)
 

@@ -14,7 +14,8 @@ Aplicación        Actions / agente (tool-calling) / propuestas de escritura (Co
 Dominio           Entidades y reglas puras (soportes por EPS, catálogo de rechazos…)
       │
 Infraestructura   Conector ihcehub, PostgreSQL, Telegram Bot API, proveedor LLM,
-                  generador Excel, almacenamiento de soportes, Renombrador
+                  transcriptor (Whisper local), generador Excel,
+                  almacenamiento de soportes y de medios temporales, Renombrador
 ```
 
 Canales (ADR 0005): Telegram es el canal principal; el panel es administrativo.
@@ -65,6 +66,8 @@ app/
 │   ├── Agente/             # Orquestador, lista cerrada de herramientas,
 │   │                       # puerto ModeloLenguaje, minimizador de datos (RF-06)
 │   ├── Canal/              # Puerto Notificador (mensajes, botones, enlaces)
+│   ├── Medios/             # RF-16 (ADR 0008): puerto Transcriptor,
+│   │                       # TranscripcionFallida, validación de voz/foto
 │   ├── DTO/                # Objetos de transferencia inmutables
 │   └── SistemaFuente/      # Puertos (ADR 0004/0006)
 │       ├── SistemaFuente.php           # extends contratos de LECTURA solamente
@@ -78,7 +81,11 @@ app/
 │   │   │   └── Pantallas/              # Un Page Object por pantalla, valida estructura
 │   │   └── FakeSistemaFuente.php       # En memoria (local/testing)
 │   ├── Telegram/                       # Cliente Bot API (implementa Notificador)
-│   ├── Llm/                            # Cliente del proveedor (implementa ModeloLenguaje)
+│   ├── Llm/                            # Cliente del proveedor (implementa ModeloLenguaje,
+│   │                                   # incluye bloques de imagen, RF-16.8)
+│   ├── Transcripcion/                  # WhisperLocal (servicio en 127.0.0.1) y
+│   │                                   # FakeTranscriptor (local/testing, falla cerrado)
+│   ├── Medios/                         # Almacén temporal privado + purga, ffmpeg, re-codificación sin EXIF
 │   ├── Excel/                          # Generador .xlsx (librería a decidir en su PR)
 │   ├── Soportes/                       # Lectura confinada de archivos de soporte
 │   └── Renombrador/
@@ -111,6 +118,11 @@ tests/                      # Pest: cada regla de negocio y cada Action con su p
   la estructura (falla cerrado si la pantalla cambió, RF-00.8).
 - **Adapter (canales):** Telegram y panel implementan la presentación sobre el
   mismo motor (puerto `Notificador`).
+- **Adapter (STT):** el puerto `Transcriptor` aísla al agente del proveedor de
+  voz; Whisper local por defecto, un STT externo se cambia por configuración
+  sin tocar el agente (ADR 0008). Flujo de una nota de voz: webhook → *job* →
+  validar metadatos → descargar a temporal → `ffmpeg` → `Transcriptor` →
+  borrar audio → agente como si fuera texto.
 
 ## 5. Nota sobre Blade vs React
 
