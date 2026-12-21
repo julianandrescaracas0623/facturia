@@ -4,8 +4,8 @@ namespace Tests\Support;
 
 use App\Application\SistemaFuente\SistemaFuente;
 use App\Domain\Compartido\RangoFechas;
-use Closure;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
+use Closure;
 
 /**
  * Envuelve el FakeSistemaFuente y cuenta las lecturas, para probar que una

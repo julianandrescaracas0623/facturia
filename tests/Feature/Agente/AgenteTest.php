@@ -606,7 +606,8 @@ it('RF-06.17 incluye la fecha actual en el último mensaje del usuario', functio
         expect($ultimo->rol->name)->toBe('Usuario')
             ->and($ultimo->bloques[0])->toBeInstanceOf(BloqueTexto::class)
             ->and($ultimo->bloques[0]->texto)->toBe($linea)
-            ->and($solicitud->sistema)->not->toContain('Fecha actual')->not->toContain('2026-12-20');
+            // El prompt v2 menciona la línea "Fecha actual:" (RF-06.6), pero nunca lleva la fecha.
+            ->and($solicitud->sistema)->not->toContain('2026-12-20');
         // Los mensajes anteriores (historial) no la llevan.
         foreach (array_slice($solicitud->mensajes, 0, -1) as $m) {
             foreach ($m->bloques as $b) {

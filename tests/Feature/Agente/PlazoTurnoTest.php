@@ -1,6 +1,7 @@
 <?php
 
 use App\Application\Agente\Agente;
+use App\Application\Agente\Modelo\BloqueTexto;
 use App\Application\Agente\Modelo\LlamadaHerramienta;
 use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Agente\Modelo\MotivoParada;
@@ -60,7 +61,7 @@ function plazoModeloLento(MockClock $reloj, int $segundos): ModeloLenguaje
                 return new RespuestaModelo([new LlamadaHerramienta('l1', 'facturas_emitidas_por_eps', ARGS_PLAZO)], MotivoParada::UsoHerramienta);
             }
 
-            return new RespuestaModelo([new App\Application\Agente\Modelo\BloqueTexto('respuesta normal')], MotivoParada::FinTurno);
+            return new RespuestaModelo([new BloqueTexto('respuesta normal')], MotivoParada::FinTurno);
         }
     };
 }
