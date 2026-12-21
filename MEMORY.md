@@ -9,13 +9,14 @@
 
 ## Siguiente paso
 - Fase 1 en curso, autónoma, por tramos T1-T9 (docs/plans/fase-1.md), PRs apilados sobre #4.
-  PR #5 = T1 canal Telegram; PR #6 = T2 motor del agente (ambos aprobados). Sigue T3 Anthropic.
+  PR #5 T1, #6 T2, #7 T3 Anthropic (aprobados). Sigue T4 (RF-02). Pendiente: PR chore
+  `composer update "symfony/*"` (avisos altos) antes del panel; plazo por turno (270 s) antes de T4.
 - Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
   webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 
 ## Decisiones vigentes
 - Stack Laravel + Inertia 2 + React/TS + PostgreSQL + Pest + pnpm (ADR 0001); UI solo shadcn (0002).
-- Agentes con modelo fijo, sin Fable (ADR 0003). Flujo Git: rama → commits → PR; usuario mergea.
+- Agentes con modelo fijo, sin Fable (ADR 0003): opus salvo qa-pruebas (sonnet) y guardian (haiku). Flujo Git: rama → commits → PR; usuario mergea.
 - Canal: Telegram (chat privado, lista blanca chat_id) + panel admin (ADR 0005). Bot configurable.
 - Conector ihcehub por HTTP con sesión/DomCrawler (Playwright solo si hace falta); URL solo en
   `.env` (SISTEMA_FUENTE_URL). Escrituras solo envío PSL (RF-08) y soportes (RF-13), con
@@ -32,8 +33,6 @@
 - SistemaFuente = puertos de lectura en `App\Application\SistemaFuente`; Dinero en centavos;
   Fake solo local/testing; reloj PSR-20 (ADR 0004). EARS `RF-xx.y`, 1 req = 1 prueba.
 
-## Agentes (modelo)
-- lider-tecnico, implementer, seguridad, diseñador-ui (opus) · qa-pruebas (sonnet) · guardian-memoria (haiku)
 
 ## Preguntas abiertas (detalle en spec §6)
 - P-01 parcial: login sin CAPTCHA/2FA; inventario por reconocimiento automatizado + capturas. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
