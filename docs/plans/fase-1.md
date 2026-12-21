@@ -708,8 +708,9 @@ en la prueba 9.
 Pruebas de soporte sin ID nuevo:
 - `TraductorAnthropicTest` (unitaria): mapeo de cada bloque y cada
   `stop_reason` de las tablas de ADR 0010 11.3 y 11.6, sin cliente.
-- Invariante de tiempos: `max_iteraciones × timeout_s × (max_reintentos + 1) +
-  30 ≤ ProcesarMensajeJob::$timeout` (ADR 0010 11.7).
+- Invariante de tiempos: `max_iteraciones × (timeout_s × (max_reintentos + 1) +
+  max_reintentos × ESPERA_MAX_REINTENTO_S) + 30 ≤ ProcesarMensajeJob::$timeout`
+  (ADR 0010 11.7; espera entre intentos ≤ 2 s, `Retry-After` descartado).
 - Registro (`Log::spy`): una línea por llamada con modelo, `stop_reason`,
   tokens (`input`, `output`, `cache_creation`, `cache_read`) y duración; ninguna
   línea contiene el prompt, el texto del usuario, argumentos, resultados ni

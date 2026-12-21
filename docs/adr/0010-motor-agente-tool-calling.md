@@ -499,9 +499,15 @@ datos: no agrega un encargado nuevo. Detalles:
   `transporter` (cliente Guzzle) con `timeout` = **25 s** y
   `connect_timeout` = **5 s**. Un intento agotado se reintenta, así que el peor
   caso por llamada es `timeout × (max_reintentos + 1)` + *backoff*.
-- **Invariante** (lo prueba un test): `max_iteraciones × timeout ×
-  (max_reintentos + 1) + 30 s de margen ≤ timeout del job` → 5 × 25 × 2 + 30 =
-  280 ≤ 300. Si el job muriera por tiempo, el reintento de la cola volvería a
+- **Espera entre intentos acotada:** `maxRetryDelay` = **2 s**
+  (`ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S`) y un *middleware* quita
+  `retry-after` y `retry-after-ms` de las respuestas: el SDK obedece esas
+  cabeceras **sin tope**, así que un `retry-after: 120` dejaría el job dormido
+  más allá de su `timeout`.
+- **Invariante** (lo prueba un test): `max_iteraciones × (timeout ×
+  (max_reintentos + 1) + max_reintentos × espera_max) + 30 s de margen ≤
+  timeout del job` → 5 × (25 × 2 + 1 × 2) + 30 = 290 ≤ 300.
+  Si el job muriera por tiempo, el reintento de la cola volvería a
   llamar al LLM (el turno no alcanzó a guardarse, punto 8). Subir el `timeout`
   o los reintentos exige bajar `max_iteraciones` o subir el `timeout` del job
   y `retry_after`.
@@ -551,10 +557,17 @@ proyecto). Lo que sigue **prevalece** sobre lo dicho arriba en 11.1–11.8:
    `https://api.anthropic.com` (ignora `ANTHROPIC_BASE_URL`, que podría desviar
    la key a otro host); `openTelemetry: false` (sus variables de entorno
    podrían volcar contenido a trazas); Guzzle con `allow_redirects => false` y
-   `http_errors => false`. Las redirecciones las sigue el SDK, que quita las
-   credenciales al salir del origen y solo admite `http`/`https`. Riesgo
-   residual aceptado: un 307/308 del propio API hacia otro origen reenviaría el
-   cuerpo (sin credenciales); la confianza está en `api.anthropic.com`.
+   `http_errors => false`. **Redirecciones rechazadas:** el SDK sigue los 3xx
+   por su cuenta (aun con `allow_redirects => false`), así que un *middleware*
+   convierte toda respuesta 3xx en `RedireccionRechazada` (excepción que no es
+   PSR-18: el SDK no la reintenta ni la sigue) y el adaptador la traduce a
+   `ModeloNoDisponible`; el cuerpo nunca se reenvía a otro origen. **Lista
+   blanca de cabeceras de salida:** `authorization`, `anthropic-version`,
+   `anthropic-beta` (solo `server-side-fallback-2026-07-01`), `content-type`,
+   `content-length`, `accept`, `user-agent`, `host`, `idempotency-key` y
+   `x-stainless-*`; lo demás se quita (p. ej. lo que inyecte
+   `ANTHROPIC_CUSTOM_HEADERS`). Los *middlewares* envuelven también el
+   `HandlerStack` que inyectan las pruebas, así que quedan probados.
 5. **Bloques opacos como arreglos PHP** (`json_decode(..., true)`): un objeto
    vacío anidado dentro de un bloque opaco volvería como `[]`. Riesgo menor
    aceptado: `thinking`, `redacted_thinking` y `fallback` solo traen cadenas.
@@ -570,8 +583,11 @@ proyecto). Lo que sigue **prevalece** sobre lo dicho arriba en 11.1–11.8:
    trata una interfaz (`Throwable`) como texto de mensaje.
 8. **Red cero en la suite (obligatorio):** `phpunit.xml` fuerza
    `AGENTE_MODELO` y `ANTHROPIC_API_KEY` vacías y el `TestCase` base liga una
-   `ClienteAnthropicFactory` sobre un `MockHandler` vacío, de modo que ninguna
-   prueba pueda llamar al proveedor aunque el `.env` local tenga una key real.
+   `ClienteAnthropicFactory` cuyo *handler* lanza
+   `LogicException('Red prohibida en pruebas')`, de modo que ninguna prueba
+   pueda llamar al proveedor aunque el `.env` local tenga una key real
+   (`AnthropicFake` y `religarAnthropic` la reemplazan con su `MockHandler`).
+9. **Guzzle ≥ 7.19.1** (aviso de seguridad sobre 7.18).
 
 ### 11.9 Registro
 

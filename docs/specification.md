@@ -441,7 +441,8 @@ activarlo (fase futura).
   también el envío de **fotos y PDF con dato identificable al proveedor LLM**,
   que el usuario aceptó como riesgo (RN-07, ADR 0008). Incluye decidir la
   **retención** de la organización en el proveedor LLM (estándar, reducida o
-  ZDR; ADR 0010 11.10).
+  ZDR; ADR 0010 11.10). El respaldo del servidor (`fallbacks`) puede responder
+  con otro modelo de Anthropic, bajo la misma organización y la misma retención.
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,
