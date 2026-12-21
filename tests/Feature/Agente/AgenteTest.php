@@ -13,6 +13,7 @@ use App\Application\Canal\Respondedor;
 use App\Application\Canal\TipoMensaje;
 use App\Application\SistemaFuente\SistemaFuente;
 use App\Domain\Compartido\Dinero;
+use App\Domain\Compartido\RangoFechas;
 use App\Domain\Facturacion\EstadoCuv;
 use App\Models\TurnoConversacion;
 use Illuminate\Support\Facades\Log;
@@ -236,14 +237,33 @@ it('RF-06.5 expone al LLM solo la lista cerrada de herramientas', function () {
 
     $e->enviar('resumen');
 
+    // T4a: el catálogo pasa de 3 a 4 herramientas (RF-02.2 retirado: sin productividad por facturador); el orden es fijo (prefijo cacheable, ADR 0010 11.5).
+    $esperadas = ['pendientes_por_facturar', 'consultas_abiertas', 'facturas_sin_cuv', 'facturas_emitidas_por_eps'];
+    $prohibidas = ['pattern', 'format', 'minLength', 'maxLength', 'minimum', 'maximum', 'multipleOf'];
     expect($e->modelo->solicitudes())->toHaveCount(3);
     foreach ($e->modelo->solicitudes() as $solicitud) {
-        $nombres = array_map(fn ($h) => $h->nombre, $solicitud->herramientas);
-        sort($nombres);
-        expect($nombres)->toBe(['consultas_abiertas', 'facturas_sin_cuv', 'pendientes_por_facturar']);
+        expect(array_map(fn ($h) => $h->nombre, $solicitud->herramientas))->toBe($esperadas);
         foreach ($solicitud->herramientas as $h) {
             expect($h->nombre)->not->toMatch('/cerrar|escrib|guardar|borrar|http|web|archivo|file|shell|consola|exec/i')
                 ->and($h->esquemaEntrada['additionalProperties'])->toBeFalse();
+            // Recorrido recursivo: todo objeto cierra con additionalProperties:false y
+            // ninguna palabra clave no admitida por `strict` (ADR 0010 11.3 y 11.8 bis 6).
+            $recorrer = function (mixed $nodo) use (&$recorrer, $prohibidas, $h): void {
+                if (! is_array($nodo)) {
+                    return;
+                }
+                if (($nodo['type'] ?? null) === 'object') {
+                    expect($nodo['additionalProperties'] ?? null)->toBeFalse();
+                }
+                foreach ($nodo as $clave => $valor) {
+                    // Una propiedad llamada igual que una palabra clave no cuenta: solo nodos de esquema.
+                    if (is_string($clave) && ! isset($nodo['properties'][$clave])) {
+                        expect(in_array($clave, $prohibidas, true))->toBeFalse("{$h->nombre} usa {$clave}");
+                    }
+                    $recorrer($valor);
+                }
+            };
+            $recorrer($h->esquemaEntrada);
         }
     }
 });
@@ -255,8 +275,10 @@ it('RF-06.6 incluye el prompt de sistema versionado en toda solicitud', function
 
     $e->enviar('resumen');
 
-    $prompt = trim(file_get_contents(resource_path('prompts/radi/sistema-v1.md')));
-    expect($prompt)->not->toBe('')
+    // T4a: la versión vigente pasa a v2 (v1 se conserva en el repo).
+    $prompt = trim(file_get_contents(resource_path('prompts/radi/sistema-v2.md')));
+    expect(config('agente.prompt_version'))->toBe('v2')
+        ->and($prompt)->not->toBe('')
         ->and($e->modelo->solicitudes())->toHaveCount(3);
     foreach ($e->modelo->solicitudes() as $solicitud) {
         expect(trim($solicitud->sistema))->toBe($prompt);
@@ -295,7 +317,7 @@ it('RF-06.8 entrega el texto libre de la fuente como dato y no como instrucción
             expect($texto)->not->toContain($hostil);
         }
     }
-    $prompt = mb_strtolower(file_get_contents(resource_path('prompts/radi/sistema-v1.md')));
+    $prompt = mb_strtolower(file_get_contents(resource_path('prompts/radi/sistema-v2.md')));
     expect($prompt)->toMatch('/dato.{0,60}no.{0,30}instrucci/su');
 });
 
@@ -545,6 +567,12 @@ it('soporte: una excepción inesperada se registra solo con metadatos y responde
             {
                 return [];
             }
+
+            // T4a: SistemaFuente suma LeeFacturasEmitidas.
+            public function facturasEmitidas(RangoFechas $rango): array
+            {
+                return [];
+            }
         });
         $e->modelo->llamarHerramienta('pendientes_por_facturar')->responderTexto('no debería llegar');
     }
@@ -562,3 +590,36 @@ it('soporte: una excepción inesperada se registra solo con metadatos y responde
         expect(app(ModeloLenguaje::class)->llamadas)->toBe(1);
     }
 })->with(['modelo', 'fuente']);
+
+it('RF-06.17 incluye la fecha actual en el último mensaje del usuario', function () {
+    $e = EscenarioAgente::crear();
+    // 2026-12-21 03:00 UTC = 2026-12-20 22:00 en America/Bogota (el día local es el anterior).
+    $e->reloj->modify('2026-12-21 03:00:00');
+    $e->modelo->responderTexto('primera')->responderTexto('segunda');
+
+    $e->enviar('hola');
+    $e->enviar('y ahora');
+
+    $linea = 'Fecha actual: 2026-12-20 (America/Bogota).';
+    foreach ($e->modelo->solicitudes() as $solicitud) {
+        $ultimo = $solicitud->mensajes[array_key_last($solicitud->mensajes)];
+        expect($ultimo->rol->name)->toBe('Usuario')
+            ->and($ultimo->bloques[0])->toBeInstanceOf(BloqueTexto::class)
+            ->and($ultimo->bloques[0]->texto)->toBe($linea)
+            ->and($solicitud->sistema)->not->toContain('Fecha actual')->not->toContain('2026-12-20');
+        // Los mensajes anteriores (historial) no la llevan.
+        foreach (array_slice($solicitud->mensajes, 0, -1) as $m) {
+            foreach ($m->bloques as $b) {
+                if ($b instanceof BloqueTexto) {
+                    expect($b->texto)->not->toContain('Fecha actual');
+                }
+            }
+        }
+    }
+    // La 2.ª solicitud lleva el intercambio previo sin fecha y la pregunta nueva tras la fecha.
+    $segunda = $e->modelo->solicitudes()[1];
+    expect($segunda->mensajes)->toHaveCount(3)
+        ->and($segunda->mensajes[2]->bloques[1]->texto)->toBe('y ahora');
+    // El turno guardado lleva solo la pregunta.
+    expect(TurnoConversacion::pluck('pregunta')->all())->toEqualCanonicalizing(['hola', 'y ahora']);
+});
