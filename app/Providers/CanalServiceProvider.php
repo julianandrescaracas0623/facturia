@@ -8,8 +8,6 @@ use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
-use App\Application\Canal\Respondedor;
-use App\Application\Canal\RespuestaNoDisponible;
 use App\Http\Controllers\Webhooks\TelegramWebhookController;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\EloquentListaBlanca;
@@ -66,7 +64,6 @@ final class CanalServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(ListaBlanca::class, EloquentListaBlanca::class);
-        $this->app->bind(Respondedor::class, RespuestaNoDisponible::class);
 
         $this->app->when([ProcesarMensajeEntrante::class, TelegramWebhookController::class])
             ->needs(LoggerInterface::class)
