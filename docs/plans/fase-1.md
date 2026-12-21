@@ -206,7 +206,7 @@ mensajes).
 `.env.example` (sin valores reales):
 
 ```
-CANAL_MENSAJERIA=memoria
+CANAL_MENSAJERIA=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_WEBHOOK_SECRET=
 TELEGRAM_BOT_USERNAME=
@@ -253,6 +253,17 @@ y `allowed_updates`, y rechaza secretos cortos. Datos 100 % sintéticos
 - Alta de la lista blanca en T1 solo por *factory*/semilla de pruebas; no hay
   comando de alta (evita un cambio administrativo sin bitácora, RF-10.5). El alta
   real llega con el panel (T5).
+- *(Ajustado en la implementación, revisión 2026-12-20)* `CANAL_MENSAJERIA`
+  va **vacío** en `.env.example` (no `memoria`): si el archivo se copia tal cual
+  a producción, el canal falla cerrado (RF-17.3) en vez de quedar en el doble;
+  en local se pone `memoria` a mano.
+- `registrarWebhook()` es método propio de `CanalTelegram`, **fuera** del puerto
+  `CanalMensajeria`: es configuración del adaptador, no algo que el motor use.
+- *Throttle* del webhook: 120 solicitudes/min por IP (`canal.webhook_por_minuto`,
+  sin `.env`). Al desplegar tras proxy, configurar proxies de confianza para que
+  la IP sea la real.
+- El comando `facturia:telegram:webhook` exige `APP_URL` con `https://` (Telegram
+  solo acepta webhooks HTTPS) y secreto de 32–256 caracteres `[A-Za-z0-9_-]`.
 
 ### 2.6 Qué revisa `seguridad` en T1
 

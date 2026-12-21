@@ -9,7 +9,7 @@
 
 ## Siguiente paso
 - Fase 1 en curso, autónoma, por tramos T1-T9 (docs/plans/fase-1.md), PRs apilados sobre #4.
-  T1 canal Telegram: pruebas en rojo (qa). Conexiones reales al final, con el usuario.
+  T1 canal Telegram: implementado y en verde; líder APROBÓ, falta seguridad. Conexiones al final.
 - Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
   webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 
