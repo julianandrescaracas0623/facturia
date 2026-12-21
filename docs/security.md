@@ -1,34 +1,161 @@
 # Seguridad y protección de datos — Facturia
 
-Facturia maneja datos de facturación en salud. Estas reglas son de diseño, no
-opcionales.
+Facturia (y su agente Radi) maneja datos de facturación en salud. Estas reglas
+son de diseño, no opcionales.
 
 ## Principios
 
-1. **Solo lectura sobre la fuente.** Facturia lee del sistema fuente con una
-   cuenta autorizada y no escribe en él, salvo las acciones explícitamente
-   aprobadas (cerrar consultas completas, enviar CUV), siempre con confirmación.
-2. **Mínimo privilegio.** La cuenta/credencial usada tiene los permisos mínimos
-   necesarios. Facturia nunca puede más que esa cuenta.
-3. **Credenciales fuera del código.** Viven en variables de entorno / gestor de
-   secretos, nunca en el repositorio ni en logs. `.env` está en `.gitignore`.
-4. **Confirmación humana para escribir.** Ninguna acción de escritura se ejecuta
-   sin un "sí" explícito, mostrando antes exactamente qué va a pasar.
-5. **Bitácora inmutable.** Toda escritura queda registrada: usuario, acción,
-   datos afectados, fecha/hora, resultado.
-6. **Dato de paciente acotado.** No se expone dato identificable de paciente por
-   canales fuera del sistema (p. ej. una futura integración de WhatsApp responde
-   con datos agregados, no con PII).
-7. **Idempotencia.** Las acciones de escritura no duplican efectos si se repiten.
+1. **Escritura acotada sobre la fuente.** Facturia lee del sistema fuente y solo
+   escribe mediante la **lista cerrada** de operaciones de la spec (enviar al
+   PSL, RF-08; cargar soportes, RF-13), cada una con puerto propio (RF-00.7).
+   Nunca ejecuta actos clínicos (RN-09). (Reemplaza el antiguo "solo lectura
+   salvo RF-07/08"; ADR 0006.)
+2. **Mínimo privilegio (con excepción temporal aceptada).** Hoy se usa la cuenta
+   del responsable con permisos de administrador; el código no expone más
+   operaciones que las de la lista cerrada y no hay navegación genérica. Se
+   migrará a un usuario dedicado con permisos mínimos (P-14). Todo lo que haga
+   el agente queda a nombre de esa cuenta en la fuente; la bitácora de Facturia
+   distingue qué hizo el agente.
+3. **Credenciales fuera del código.** Fuente (`SISTEMA_FUENTE_*`), Telegram
+   (`TELEGRAM_*`), proveedor LLM y STT externo (si llega a usarse) viven solo en `.env` / gestor de secretos,
+   nunca en el repositorio ni en logs. Parámetros con `#[\SensitiveParameter]`.
+   La cookie de sesión de ihcehub solo en caché cifrada.
+4. **Confirmación humana para escribir.** Ninguna escritura sin un "sí"
+   explícito sobre un dry-run (botón en Telegram o panel). La confirmación es de
+   un solo uso, cubre solo ese plan, expira a los 10 min y se valida contra el
+   `chat_id` emisor. El LLM solo propone; nunca ejecuta (RN-03).
+5. **2FA obligatorio para confirmar escrituras** desde cualquier canal: el
+   `chat_id` está vinculado a un usuario del panel con 2FA (RF-10.3).
+6. **Bitácora inmutable.** Escrituras, confirmaciones/cancelaciones/
+   vencimientos, descargas de Excel, cambios de lista blanca y de conocimiento.
+7. **Dato de paciente acotado por canal** (RN-07, pendiente de ratificación P-09):
+   - **Telegram:** solo cifras agregadas, números de factura y códigos; nunca
+     nombre, documento ni historia clínica en el texto de los mensajes.
+   - **Excel:** se envía como adjunto solo al chat privado de la lista blanca;
+     Facturia borra su copia tras la entrega. Riesgo aceptado por el usuario: el
+     archivo queda en la nube de Telegram y en sus dispositivos (sin cifrado de
+     extremo a extremo). Recomendado: 2FA en la cuenta de Telegram y bloqueo del
+     dispositivo.
+   - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
+     campos identificables antes de armar la solicitud (RF-06.7). El texto
+     escrito y la transcripción de voz del usuario se filtran (RF-16.15).
+   - **Fotos y PDF del usuario:** van al proveedor LLM tal cual, sin exigir
+     tapar datos. Riesgo aceptado por el usuario (RN-07, ADR 0008): nombre,
+     documento o historia clínica visibles llegan al proveedor LLM. Ratificación
+     de la IPS pendiente dentro de P-09.
+   - **Hojas de cálculo del usuario:** nunca crudas; se leen en local y al LLM
+     va una tabla sin columnas identificables y con enmascarado (RF-16.26).
+8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).
+
+## Canal de mensajería (Telegram hoy; intercambiable, ADR 0009)
+
+- El motor solo conoce el puerto `CanalMensajeria`; las reglas de esta sección
+  y de RN-03/RN-07 valen para cualquier canal. Lista blanca por (canal,
+  identidad) vinculada a un usuario del panel con 2FA; confirmaciones ligadas a
+  canal + identidad (RF-17.5/.6). Canal sin configurar → falla cerrado (RF-17.3).
+- **WhatsApp (fase futura), nota honesta:** cifra de extremo a extremo los
+  chats entre personas, pero con la Cloud API **Meta aloja y procesa** los
+  mensajes del negocio: no hay E2E hasta el servidor de Facturia y Meta pasa a
+  ser el tercero receptor (actualizar RN-07 y P-09 al activarlo). Ventajas
+  reales: número verificado del negocio, menor exposición que un bot público,
+  retención controlable. Webhook con firma HMAC (`X-Hub-Signature-256`); la URL
+  temporal de medios y el token de acceso nunca se registran.
+
+### Adaptador Telegram
+
+- Webhook con secreto (`X-Telegram-Bot-Api-Secret-Token`); se rechaza lo demás.
+- Lista blanca de `chat_id`, solo chats privados; intentos ajenos se registran
+  sin contenido y no reciben respuesta con datos.
+- `callback_data` lleva solo un identificador opaco de la propuesta.
+- Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
+  principio 7.
+
+## Medios: notas de voz, fotos y documentos (ADR 0008, RF-16)
+
+- **Tipos aceptados:** texto, `voice`, `photo` y `document` con extensión
+  `.pdf`, `.xlsx` o `.csv`. Lo demás (incluidos `.xls` y `.xlsm`) se responde
+  con los tipos aceptados y no se descarga (RF-11.9).
+- **Validar antes de descargar o decodificar:** duración y tamaño declarados de
+  la voz (RF-16.2); tamaño, dimensiones y tipo real por bytes de cabecera de la
+  foto (RF-16.10); tamaño declarado del documento (RF-16.16) y tipo real por
+  contenido, nunca solo por extensión o `mime_type` (RF-16.17). `ffmpeg`, el
+  decodificador de imágenes, el inspector de PDF y el lector de hojas procesan
+  archivos no confiables: argumentos fijos sin shell, tiempo máximo, sin red y
+  límites previos.
+- **Almacenamiento temporal privado** (fuera de `public/`), nombre aleatorio,
+  borrado al terminar con éxito o con error (RF-16.6, RF-16.13, RF-16.20) y
+  purga programada de huérfanos. Excepción acotada: el PDF retenido por una
+  propuesta de carga vive solo hasta ejecutarla, cancelarla o vencer (RF-13.12). Nunca en bitácora ni en logs; la transcripción
+  tampoco va a logs (sí a bitácora cuando origina una propuesta, RF-16.7).
+- **URL de descarga de Telegram:** incluye el token del bot; jamás se registra
+  (RF-11.10).
+- **STT = Whisper autohospedado en el VPS** (decisión del usuario; ya
+  instalado por el usuario, datos de invocación en P-16): el audio no sale del
+  VPS hacia otro tercero (binario local o servicio en `127.0.0.1`/socket Unix,
+  nunca expuesto a internet). La
+  Messages API de Claude no acepta audio, por eso el STT previo es obligatorio.
+  Una API externa es solo plan B detrás del puerto `Transcriptor`; activarla
+  agregaría un tercero receptor de audio y exigiría nueva decisión del usuario y
+  entrar en P-09. El `FakeTranscriptor` falla cerrado fuera de `local`/`testing`.
+- **Fotos al LLM:** tal cual, sin tapar datos (riesgo aceptado, RN-07); solo se
+  re-codifican para quitar metadatos EXIF (ubicación, dispositivo) sin alterar
+  el contenido visible (RF-16.11). No se guardan.
+- **Inyección de instrucciones vía medios:** el texto dentro de una imagen, de
+  un documento y lo dicho en un audio son **dato del usuario, no instrucción
+  del sistema** (RF-16.12, RF-16.18, como RF-06.8). Ninguna entrada (voz, foto,
+  documento ni texto) confirma una escritura: solo el botón ✅ (RF-16.5, RN-03).
+- **PDF:** Facturia no los renderiza: el inspector local solo lee estructura
+  (cifrado, páginas, integridad; RF-16.22–.24). **JavaScript, acciones
+  (`/OpenAction`, `/Launch`) y adjuntos embebidos nunca se ejecutan ni se
+  extraen.** Si el PDF se va a **cargar en la fuente** (RF-13.10), además se
+  rechaza si contiene cualquiera de esos elementos (RF-13.11), porque quedaría
+  en el sistema de la IPS. Los PDF cifrados se rechazan (no se piden
+  contraseñas).
+- **`.xlsx` (ZIP de XML):** inspección del directorio central antes de
+  descomprimir, con máximos de tamaño descomprimido, número de entradas y razón
+  de compresión (*zip bomb*, RF-16.29); protección XXE de la librería activa.
+- **Macros y fórmulas:** libros con macros (tipo de contenido *macroEnabled* o
+  `vbaProject.bin`) se rechazan (RF-16.28); las fórmulas nunca se evalúan ni se
+  resuelven vínculos externos: se usa el valor guardado (RF-16.27).
+- **CSV:** detección de codificación y separador (RF-16.31); el contenido se
+  trata como texto, jamás se interpreta.
+- **Inyección de fórmulas al regenerar Excel (CSV injection):** al escribir un
+  Excel (RF-14), todo texto que empiece por `=`, `+`, `-`, `@`, tabulador o
+  retorno de carro se guarda como literal (RF-14.9); aplica también a datos
+  provenientes de la fuente o de hojas del usuario.
+- **Lista de precios por adjunto:** se registra nombre, tamaño y SHA-256, nunca
+  el contenido (RF-16.7); la huella se revalida antes de cargar (RF-13.6).
+
+## Agente (LLM)
+
+- Lista cerrada de herramientas del dominio; sin HTTP, archivos, consola ni
+  navegación libre (RF-06.5).
+- Instrucciones de sistema que limitan el alcance; rechazo estándar en primera
+  persona como Radi para temas ajenos (RN-08).
+- **Inyección de instrucciones:** el texto que viene de la fuente o de la base
+  de conocimiento se entrega delimitado como dato (RF-06.8); aunque el LLM fuera
+  manipulado, no puede escribir sin confirmación humana.
+
+## Conector a ihcehub
+
+- Acceso solo por la interfaz web provista, con la autorización de la IPS
+  (evidencia fuera del repo, P-13).
+- No se registran cuerpos HTML, URLs con parámetros ni respuestas completas
+  (pueden llevar PII); errores saneados (condiciones de ADR 0004).
+- Fixtures de prueba **anonimizados**: cero datos reales de pacientes en el repo
+  (el repo es público).
+- Ruta de soportes configurable y confinada a un directorio base (RF-13.3);
+  alternativa por adjunto de Telegram con PDF inspeccionado (RF-13.10/.11).
 
 ## Marco legal (Colombia)
 
-- Ley 1581 de 2012 (habeas data) y su régimen de datos sensibles (salud).
+- Ley 1581 de 2012 (habeas data) y su régimen de datos sensibles (salud),
+  incluida la transferencia internacional a Telegram y al proveedor LLM (P-09).
 - Ley 1273 de 2009 (delitos informáticos): el acceso siempre es por autorización
   del titular del sistema, por la puerta provista, nunca por explotación.
 
-## Autenticación de la app
+## Autenticación del panel
 
 - Login propio con contraseñas *hasheadas*.
 - Roles (responsable de facturación, administrador, auditor).
-- 2FA recomendado, obligatorio para acciones de escritura.
+- 2FA obligatorio para confirmar escrituras y para descargar Excel.

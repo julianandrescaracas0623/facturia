@@ -3,7 +3,7 @@
 Base: **shadcn/ui** (Radix UI + Tailwind CSS), incluido en el starter kit React
 de Laravel. Los componentes viven en `resources/js/components/ui/` (generados) y
 `resources/js/components/` (de dominio). Regla: **no se usa ningún componente ni
-estilo fuera de este catálogo**; para agregar uno, el `disenador-ui` lo registra
+estilo fuera de este catálogo**; para agregar uno, el `diseñador-ui` lo registra
 aquí primero.
 
 Instalar uno: `pnpm dlx shadcn@latest add <nombre>`
@@ -48,7 +48,7 @@ usarse por primera vez.
 | `FiltroEps` | `select` / `tabs` | RF-01, RF-04 |
 | `RangoFechas` | `calendar` + `popover` + `button` | RF-02 |
 | `EstadoBadge` | `badge` con mapa estado → variante | RF-03, RF-04 |
-| `ConfirmarAccionDialog` | `alert-dialog` + resumen + `button destructive` | RF-07, RF-08 |
+| `ConfirmarAccionDialog` | `alert-dialog` + resumen + `button destructive` | RF-08, RF-13, RF-15.4 |
 | `ReporteErroresCuv` | `table` + `tooltip` + `badge` | RF-08 |
 | `ChatAsistente` | `scroll-area` + `textarea` + `button` + `card` | RF-06 |
 | `EstadoVista` | `skeleton` / `alert` / vacío | Todas las vistas |
@@ -57,7 +57,7 @@ usarse por primera vez.
 
 - Cada vista tiene 4 estados: **cargando, vacío, error, con datos** (`EstadoVista`).
 - Escritura = `ConfirmarAccionDialog`: qué se hará, cuántos registros, ejemplos,
-  botón con verbo explícito ("Cerrar 12 consultas"), luego toast + enlace a bitácora.
+  botón con verbo explícito ("Enviar 12 facturas al PSL"), luego toast + enlace a bitácora.
 - Solo tokens del tema (`bg-primary`, `text-muted-foreground`…); sin colores hex.
 - Formato es-CO: miles con punto, fechas `dd/mm/aaaa`, moneda COP.
 - Accesibilidad WCAG 2.1 AA: foco visible, contraste, etiquetas en todo input.

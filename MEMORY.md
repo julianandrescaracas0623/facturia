@@ -1,45 +1,49 @@
 # MEMORY — Facturia (máx. 50 líneas, la mantiene `guardian-memoria`)
 
-## Estado (2026-12-14)
-- Fase 0. PR #1 (orquestación) ABIERTO, sin mergear. PR #2 `chore/esqueleto-laravel`
-  (Laravel 12 + kit React) apilado sobre #1.
-- En curso: `feat/esqueleto-dominio` (sobre #2). Plan listo (ADR 0004); implementado y en
-  verde (25 pass, 0 fallos); líder y seguridad APROBARON;
-  27 pruebas verdes → PR #3 apilado sobre #2.
-- PR del conector real: cumplir condiciones de seguridad del ADR 0004 (Consecuencias).
-- Reglas `arch` de Pest pasan "por vacías" si no hay clases: hay guarda con class_exists.
+## Estado (2026-12-20)
+- Facturia = motor del agente **Radi** (bot Telegram + panel web admin) sobre ihcehub.
+- PR #1-#3 mergeados. Backend RF-00.1/.2/.4, RF-01.1/.2, RF-03.1, RF-04.1 en verde.
+- Rama `docs/reorientacion-agente-telegram`: spec, roadmap, ADR 0005-0007 (PR #4 abierto,
+  sin mergear). Retirados RF-07, RN-01, RF-03.2/.3 (cerrar consultas fuera de alcance, RN-09).
+- Agente de UI se llama `diseñador-ui` (archivo `disenador-ui.md`), decisión del usuario.
 
 ## Siguiente paso
-- Terminar esqueleto dominio: RF-00.1/.2/.4, RF-01.1/.2, RF-03.1, RF-04.1 (solo backend).
-- Después: controladores + UI de esos reportes (RF-00.3, RF-00.6).
+- Usuario mergea PR #4 y envía capturas de ihcehub (P-01; fuera del repo).
+- Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
+  webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 
 ## Decisiones vigentes
-- Stack: Laravel + Inertia 2 + React/TS + PostgreSQL + Pest + pnpm (ADR 0001).
-- UI: solo shadcn/ui, catálogo en `docs/ui/components.md` (ADR 0002).
-- Orquestación por agentes con modelo fijo, sin Fable (ADR 0003, docs/orchestration.md).
-- SistemaFuente = puertos chicos de lectura en `App\Application\SistemaFuente`; Dinero en
-  centavos (int); Fake solo en local/testing (falla cerrado); reloj PSR-20 (ADR 0004).
-- Requisitos en formato EARS con ID `RF-xx.y` (docs/ears.md); 1 requisito = 1 prueba.
-- Flujo Git autónomo: rama → commits Conventional cortos → push → PR; el usuario solo
-  aprueba/mergea. Nunca push directo a `main`.
+- Stack Laravel + Inertia 2 + React/TS + PostgreSQL + Pest + pnpm (ADR 0001); UI solo shadcn (0002).
+- Agentes con modelo fijo, sin Fable (ADR 0003). Flujo Git: rama → commits → PR; usuario mergea.
+- Canal: Telegram (chat privado, lista blanca chat_id) + panel admin (ADR 0005). Bot configurable.
+- Conector ihcehub por HTTP con sesión/DomCrawler (Playwright solo si hace falta); URL solo en
+  `.env` (SISTEMA_FUENTE_URL). Escrituras solo envío PSL (RF-08) y soportes (RF-13), con
+  confirmación ✅ y puertos propios (ADR 0006). Cuenta del responsable hasta usuario dedicado.
+- Base de conocimiento versionada; el agente propone, rige solo lo aprobado (RN-06, ADR 0007).
+- Privacidad RN-07: texto de Telegram solo cifras/códigos; Excel como ADJUNTO al chat privado
+  autorizado (decisión usuario; se borra la copia local); al LLM nunca PII. IPS ratifica (P-09).
+- Catálogo de errores PSL (RN-02) arranca vacío: el usuario lo enseña a Radi por chat (RF-15).
+- Multimodal (RF-16, ADR 0008): fotos y PDF → Claude tal cual (riesgo aceptado); xlsx/csv →
+  parseo local (sin fórmulas/macros); voz → Whisper YA instalado en VPS (falta: implementación/modelo).
+- Canal intercambiable (RF-17, ADR 0009): puerto CanalMensajeria; Telegram hoy, WhatsApp a futuro.
+- Lista de precios: PDF por adjunto Telegram o ruta en VPS; registro de Radicación 2284 por
+  n.º factura, ID factura o ID ingreso (P-05 resuelta).
+- SistemaFuente = puertos de lectura en `App\Application\SistemaFuente`; Dinero en centavos;
+  Fake solo local/testing; reloj PSR-20 (ADR 0004). EARS `RF-xx.y`, 1 req = 1 prueba.
 
 ## Agentes (modelo)
-- lider-tecnico (opus) · implementer (opus) · seguridad (opus) · disenador-ui (opus)
-- qa-pruebas (sonnet) · guardian-memoria (haiku)
+- lider-tecnico, implementer, seguridad, diseñador-ui (opus) · qa-pruebas (sonnet) · guardian-memoria (haiku)
 
-## Preguntas abiertas (bloquean)
-- Acceso al sistema fuente: ¿API/exportación o interfaz autenticada? → conector real.
-- RN-01 "consulta completa" → bloquea RF-03.2/.3 y RF-07.
-- Umbral de timeout de la fuente → bloquea RF-00.5.
-- RN-02 catálogo rechazos CUV → bloquea RF-08.
-- Renombrador EPS: dónde corre y cómo se invoca → bloquea RF-09.
+## Preguntas abiertas (detalle en spec §6)
+- P-01 parcial: login sin CAPTCHA/2FA; inventario por reconocimiento automatizado + capturas. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
+- P-06 reglas de soportes
+- P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
+- P-12 Renombrador · P-13 autorización IPS · P-14 usuario dedicado · P-16 datos de Whisper
 
 ## Trampas conocidas
-- Repo GitHub es PÚBLICO: cero secretos, cero datos reales de pacientes en commits.
-- Windows + Git Bash: comandos de SETUP con rsync/rm -rf no aplican tal cual.
-- Breeze está reemplazado por los starter kits de Laravel 12.
-- `.env` bloqueado para agentes: el usuario lo crea (`cp .env.example .env` + key:generate).
-  Sin `.env`, Pest marca warnings de phpdotenv (inofensivos; asserts pasan).
-- PHP local es 8.2 (XAMPP) sin pdo_pgsql/intl/zip; CI usa 8.3. Sin PostgreSQL local:
-  pruebas en SQLite :memory:. Correr: `APP_KEY=base64:… ./vendor/bin/pest`.
+- Repo PÚBLICO: cero secretos, cero PII (fixtures HTML anonimizados), sin URL de la instancia.
+- `.env` bloqueado para agentes: el usuario lo crea. Sin `.env`, Pest avisa phpdotenv (inofensivo).
+- PHP local 8.2 sin pdo_pgsql/intl/zip; CI 8.3; pruebas en SQLite :memory:
+  (`APP_KEY=base64:… ./vendor/bin/pest`).
 - Verificación: `pnpm run build|types|lint:check|format:check`, `vendor/bin/pint --test`.
+- Reglas `arch` de Pest pasan "por vacías" sin clases: guarda con class_exists.

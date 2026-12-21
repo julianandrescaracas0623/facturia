@@ -27,5 +27,5 @@ conjunto de componentes definido de antemano. El ADR 0001 dejaba pendiente el
 ## Consecuencias
 
 - Los componentes se copian al repo (`resources/js/components/ui`) y son nuestros.
-- Cualquier componente nuevo pasa por el `disenador-ui` y el catálogo.
+- Cualquier componente nuevo pasa por el `diseñador-ui` y el catálogo.
 - Reemplaza la mención a Breeze del ADR 0001 y de `SETUP.md`.

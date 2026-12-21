@@ -13,7 +13,7 @@ crezca hasta provocar alucinaciones.
 ## Decisión
 
 - Seis subagentes con **modelo fijo**: `lider-tecnico`, `implementer`,
-  `seguridad` y `disenador-ui` en **Opus**; `qa-pruebas` en Sonnet;
+  `seguridad` y `diseñador-ui` en **Opus**; `qa-pruebas` en Sonnet;
   `guardian-memoria` en Haiku. **No se usa Fable.** Detalle en `docs/orchestration.md`.
 - Requisitos en **EARS** (`docs/ears.md`), cada uno con su prueba Pest.
 - `MEMORY.md` de **máximo 50 líneas**, vigilado por hooks (`.claude/settings.json`).
