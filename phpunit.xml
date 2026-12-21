@@ -21,6 +21,9 @@
         <!-- El análisis arch de Pest recorre vendor/anthropic-ai/sdk: 128M no alcanza. -->
         <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
+        <!-- Red cero: ni el .env local puede activar el proveedor LLM real en la suite. -->
+        <env name="AGENTE_MODELO" value="" force="true"/>
+        <env name="ANTHROPIC_API_KEY" value="" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
