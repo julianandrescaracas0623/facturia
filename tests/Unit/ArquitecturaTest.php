@@ -3,11 +3,11 @@
 use App\Application\Actions\ListarPendientesFacturar;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\CanalMensajeria;
+use App\Domain\Compartido\Dinero;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\Telegram\CanalTelegram;
-use App\Providers\CanalServiceProvider;
-use App\Domain\Compartido\Dinero;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
+use App\Providers\CanalServiceProvider;
 use App\Providers\SistemaFuenteServiceProvider;
 
 // Guarda: una regla arch sobre un namespace vacío pasa "por vacía".

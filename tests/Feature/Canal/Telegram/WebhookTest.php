@@ -1,5 +1,7 @@
 <?php
 
+use App\Application\Canal\Canal;
+use App\Application\Canal\MensajeEntrante;
 use App\Application\Canal\Respondedor;
 use App\Jobs\ProcesarMensajeJob;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -64,7 +66,7 @@ it('RF-11.12 responde 200 y encola el procesamiento cifrado', function () {
     {
         public int $llamadas = 0;
 
-        public function responder(App\Application\Canal\MensajeEntrante $mensaje): string
+        public function responder(MensajeEntrante $mensaje): string
         {
             $this->llamadas++;
 
@@ -89,6 +91,6 @@ it('RF-17.4 el webhook encola el mensaje normalizado y no el update crudo', func
 
     Queue::assertPushed(ProcesarMensajeJob::class, function (ProcesarMensajeJob $job) {
         return $job->mensaje->identidad === '900001'
-            && $job->mensaje->canal === App\Application\Canal\Canal::Telegram;
+            && $job->mensaje->canal === Canal::Telegram;
     });
 });
