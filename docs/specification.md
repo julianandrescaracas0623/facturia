@@ -39,7 +39,7 @@ proponer entradas; solo rigen cuando el usuario las aprueba (RN-06, ADR 0007).
   configuración desde el panel. Hoy es la misma persona que el responsable.
 - *(Futuro)* **Auditor**: solo lectura de bitácora y reportes en el panel.
 - **Sistema fuente** (ihcehub): sistema clínico/facturación de la IPS.
-- **Validador del Ministerio de Salud** ("PSL", término a confirmar, P-03):
+- **Validador del Ministerio de Salud** ("PSL", módulo dentro del detalle de cada factura en ihcehub):
   valida FEV-RIPS y emite el CUV.
 - **Proveedor LLM** (Anthropic) y **Telegram**: terceros que procesan mensajes;
   reciben solo datos minimizados (RN-07).
@@ -61,7 +61,7 @@ Credenciales solo en `.env`.
 | 3 | Revisar y analizar facturas **sin envío de CUV** | Lectura | RF-04 |
 | — | Listar **consultas abiertas** (solo informativo) | Lectura | RF-03 |
 | 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios desde ruta configurable | Escritura | RF-13 |
-| 6 | **Análisis factura por factura** de la facturación electrónica ("dac.electronica", P-02) y validación de envío al PSL | Lectura | RF-05 |
+| 6 | **Análisis factura por factura** de la facturación electrónica (módulo "fac.electronica" del detalle de la factura) y validación de envío al PSL | Lectura | RF-05 |
 | 6 | **Enviar al PSL** las facturas no enviadas y reportar errores con su corrección | Escritura | RF-08 |
 | 7 | **Reportes Excel** detallados (facturación e historias clínicas) | Lectura | RF-14 |
 | 8 | El agente **no se sale del contexto** del dominio | Transversal | RF-06 |
@@ -131,7 +131,7 @@ el cierre automático, que salió del alcance.
 - **RF-04.2** Cuando el usuario pida analizar las facturas sin CUV, el sistema deberá señalar las facturas que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
 
 **RF-05 Análisis factura por factura de la facturación electrónica (caso 6, lectura)** — absorbe el antiguo RF-05 (pre-radicación)
-- **RF-05.1** Cuando el usuario pida el análisis de facturación electrónica de un rango de fechas, el sistema deberá informar por cada factura su estado ante el PSL: con CUV, rechazada o no enviada. `[BLOQUEADO: P-01, P-02, P-03]`
+- **RF-05.1** Cuando el usuario pida el análisis de facturación electrónica de un rango de fechas, el sistema deberá informar por cada factura su estado ante el PSL: con CUV, rechazada o no enviada. `[BLOQUEADO: P-01]`
 - **RF-05.2** Si una factura tiene rechazo del validador, entonces el sistema deberá mostrar el código, la causa y la corrección sugerida según RN-02.
 - **RF-05.3** Si el código de rechazo no existe en el catálogo vigente (RN-02), entonces el sistema deberá marcarlo "sin corrección conocida" y registrar una propuesta de entrada de catálogo (RF-15.2).
 - **RF-05.4** Cuando el usuario solicite el reporte previo a radicación, el sistema deberá clasificar cada factura como lista o con riesgo de rechazo, indicando la causa. `[BLOQUEADO: P-06, P-07]`
@@ -152,7 +152,7 @@ el cierre automático, que salió del alcance.
 Fuera de alcance por decisión firme (ver §3 "Fuera de alcance" y RN-09). El ID
 queda reservado y no se reutiliza.
 
-**RF-08 Enviar facturas al PSL (caso 6, escritura)** — reemplaza al antiguo "Enviar CUV". `[BLOQUEADO: P-01, P-03, P-04]`
+**RF-08 Enviar facturas al PSL (caso 6, escritura)** — reemplaza al antiguo "Enviar CUV". `[BLOQUEADO: P-01]` — confirmación **por lote** (un ✅ para la lista presentada); si una factura del lote da error, se reporta esa factura con su error y solución sin detener las demás.
 - **RF-08.1** Cuando el usuario pida enviar al PSL las facturas no enviadas, el sistema deberá presentar primero las facturas que se enviarían (dry-run) sin enviar ninguna.
 - **RF-08.2** Cuando el usuario confirme explícitamente un plan, el sistema deberá enviar solo las facturas presentadas en ese dry-run.
 - **RF-08.3** Cuando termine un envío, el sistema deberá devolver un resultado por factura: CUV obtenido, o rechazo con código, causa y corrección (RN-02).
@@ -188,7 +188,8 @@ queda reservado y no se reutiliza.
 - **RF-13.1** El sistema deberá leer la ruta de la lista de precios desde configuración (`config('soportes.lista_precios.ruta')`, alimentada por `.env`), sin valor por defecto en el código.
 - **RF-13.2** Si la ruta de la lista de precios no está configurada, el archivo no existe o no es legible, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
 - **RF-13.3** Si la ruta resuelta (incluidos enlaces simbólicos) queda fuera del directorio base permitido (`soportes.directorio_base`), entonces el sistema deberá rechazar la carga.
-- **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, tamaño, huella SHA-256 y destino en la fuente. `[BLOQUEADO: P-05]`
+- **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, tamaño, huella SHA-256 y destino en la fuente (registro de Radicación 2284). `[BLOQUEADO: P-05]`
+- **RF-13.9** Cuando el sistema cargue un soporte externo en el modal "Soportes de radicación Resolución 2284", el sistema deberá fijar la opción "Desde el sistema" en NO antes de adjuntar el archivo. `[BLOQUEADO: P-05]`
 - **RF-13.5** Cuando el usuario confirme el plan, el sistema deberá cargar solo ese archivo en ese destino. `[BLOQUEADO: P-01, P-05]`
 - **RF-13.6** Si la huella del archivo cambió entre el dry-run y la ejecución, entonces el sistema deberá abortar la carga sin enviar el archivo.
 - **RF-13.7** Si el soporte ya está cargado en el destino, entonces el sistema deberá omitir la carga y reportarla como omitida (RN-04). `[BLOQUEADO: P-01, P-05]`
@@ -278,16 +279,24 @@ queda reservado y no se reutiliza.
   facturadas, consultas abiertas, sin CUV, facturación electrónica, carga de
   soportes); ¿cuáles exigen JavaScript?; ¿hay CAPTCHA o 2FA en el login?; ¿existe
   un ambiente de pruebas de ihcehub? → conector real (ADR 0006).
-- [ ] **P-02** Qué es exactamente **"dac.electronica"** (¿módulo, URL o pantalla
-  de ihcehub?). *Término a confirmar.*
-- [ ] **P-03** Qué es exactamente el **"PSL"**: ¿la plataforma del MinSalud que
-  valida FEV-RIPS y emite el CUV? ¿El envío se hace desde ihcehub o desde otra
-  plataforma (con otras credenciales)? *Término a confirmar.*
-- [ ] **P-04** ¿El envío al PSL se confirma **por factura o por lote**? Si es por
-  lote, ¿tamaño máximo?
-- [ ] **P-05** Ruta de la lista de precios (se configura en `.env`), formato del
-  archivo, y **en qué pantalla/factura/radicación se carga** (¿una lista para
-  muchas facturas?).
+- [x] **P-02** *(Resuelta 2026-12-20)* "fac.electronica" es un **módulo de ihcehub
+  que aparece al abrir (clic) una factura**: muestra su estado de facturación
+  electrónica.
+- [x] **P-03** *(Resuelta 2026-12-20)* "PSL" es otro **módulo del detalle de la
+  factura en ihcehub**, desde el que se envía al validador del MinSalud
+  (FEV-RIPS) que devuelve el CUV. El envío se hace desde ihcehub, con la misma
+  sesión.
+- [x] **P-04** *(Resuelta 2026-12-20)* Confirmación **por lote**: Radi lista las
+  facturas no enviadas y el usuario aprueba con un ✅. Los errores se reportan
+  por factura (código, causa, solución) sin detener el resto. Tamaño máximo del
+  lote: configurable.
+- [ ] **P-05** *(Parcial 2026-12-20)* **Dónde se carga:** pantalla **Radicación
+  2284** → doble clic en el registro → modal **"Soportes de radicación
+  Resolución 2284"** → la opción **"Desde el sistema"** viene en **SÍ** por
+  defecto; para un soporte externo Radi debe cambiarla a **NO** y adjuntar el
+  archivo. Por ahora **solo lista de precios**. **Falta:** ruta del archivo en
+  el servidor/equipo, formato (¿PDF?), y cómo identifica Radi a qué registro de
+  radicación se carga.
 - [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
   contrato/modalidad?) y reglas iniciales.
 - [ ] **P-07** RN-02: catálogo inicial de códigos de rechazo del validador.

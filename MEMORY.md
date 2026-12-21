@@ -29,8 +29,8 @@
 - lider-tecnico, implementer, seguridad, disenador-ui (opus) · qa-pruebas (sonnet) · guardian-memoria (haiku)
 
 ## Preguntas abiertas (detalle en spec §6)
-- P-01 pantallas/acceso ihcehub · P-02 "dac.electronica" · P-03 "PSL" · P-04 PSL por factura o lote
-- P-05 ruta/pantalla lista de precios · P-06 reglas de soportes · P-07 catálogo rechazos (RN-02)
+- P-01 pantallas/acceso ihcehub. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
+- P-05 parcial (Radicación 2284 → modal → "Desde el sistema"=NO; falta ruta/formato) · P-06 reglas de soportes · P-07 catálogo rechazos (RN-02)
 - P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
 - P-12 Renombrador EPS · P-13 evidencia autorización IPS · P-14 usuario dedicado
 
