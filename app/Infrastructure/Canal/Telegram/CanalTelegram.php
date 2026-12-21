@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Canal\Telegram;
 
+use App\Application\Canal\Boton;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\CanalNoDisponible;
+use App\Application\Canal\PulsacionBoton;
 use App\Application\Canal\ReferenciaArchivo;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
@@ -41,19 +43,32 @@ final class CanalTelegram implements CanalMensajeria
 
     public function enviarTexto(string $identidad, string $texto): void
     {
-        try {
-            $respuesta = $this->cliente()->post($this->metodo('sendMessage'), [
-                'chat_id' => $identidad,
-                'text' => $texto,
-            ]);
-            $ok = $this->exitosa($respuesta);
-        } catch (Throwable) {
-            $ok = false;
+        $this->llamar('sendMessage', [
+            'chat_id' => $identidad,
+            'text' => $texto,
+        ]);
+    }
+
+    /** ADR 0011: un botón por fila; `callback_data` lleva solo el token opaco. */
+    public function enviarTextoConBotones(string $identidad, string $texto, Boton ...$botones): void
+    {
+        $parametros = ['chat_id' => $identidad, 'text' => $texto];
+        if ($botones !== []) {
+            $parametros['reply_markup'] = [
+                'inline_keyboard' => array_map(
+                    fn (Boton $b) => [['text' => $b->etiqueta, 'callback_data' => $b->token]],
+                    array_values($botones),
+                ),
+            ];
         }
 
-        if (! $ok) {
-            throw CanalNoDisponible::alEnviar();
-        }
+        $this->llamar('sendMessage', $parametros);
+    }
+
+    /** `answerCallbackQuery` sin texto: solo quita el indicador de espera. */
+    public function acusarPulsacion(PulsacionBoton $pulsacion): void
+    {
+        $this->llamar('answerCallbackQuery', ['callback_query_id' => $pulsacion->idPulsacion]);
     }
 
     public function descargar(ReferenciaArchivo $referencia, string $rutaDestino): void
@@ -98,6 +113,25 @@ final class CanalTelegram implements CanalMensajeria
 
         if (! $ok) {
             throw CanalNoDisponible::alConfigurar();
+        }
+    }
+
+    /**
+     * Llamada saneada a la Bot API: cualquier error sale como CanalNoDisponible
+     * genérica, sin la causa (RF-11.10).
+     *
+     * @param  array<string, mixed>  $parametros
+     */
+    private function llamar(string $metodo, array $parametros): void
+    {
+        try {
+            $ok = $this->exitosa($this->cliente()->post($this->metodo($metodo), $parametros));
+        } catch (Throwable) {
+            $ok = false;
+        }
+
+        if (! $ok) {
+            throw CanalNoDisponible::alEnviar();
         }
     }
 

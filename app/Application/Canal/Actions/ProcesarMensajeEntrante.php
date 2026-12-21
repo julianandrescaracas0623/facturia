@@ -7,13 +7,16 @@ namespace App\Application\Canal\Actions;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
 use App\Application\Canal\MensajeEntrante;
+use App\Application\Canal\Reintentos;
 use App\Application\Canal\Respondedor;
 use App\Application\Canal\TiposAceptados;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
  * Procesa un mensaje entrante. El orden es obligatorio:
- * (1) lista blanca, (2) tipos aceptados, (3) respondedor.
+ * (1) lista blanca, (2) anulación de reintentos pendientes, (3) tipos
+ * aceptados, (4) respondedor.
  */
 final readonly class ProcesarMensajeEntrante
 {
@@ -22,6 +25,8 @@ final readonly class ProcesarMensajeEntrante
         private CanalMensajeria $canal,
         private Respondedor $respondedor,
         private LoggerInterface $logger,
+        private Reintentos $reintentos,
+        private ClockInterface $reloj,
     ) {}
 
     public function __invoke(MensajeEntrante $mensaje): void
@@ -38,22 +43,17 @@ final readonly class ProcesarMensajeEntrante
             return;
         }
 
-        // (2) RF-11.9: tipos no aceptados reciben la lista, sin descargar nada.
+        // (2) RF-11.14: solo vale el botón "Reintentar" del último mensaje del chat.
+        $this->reintentos->anular($mensaje->canal, $mensaje->identidad, $this->reloj->now());
+
+        // (3) RF-11.9: tipos no aceptados reciben la lista, sin descargar nada.
         if (! TiposAceptados::acepta($mensaje)) {
             $this->canal->enviarTexto($mensaje->identidad, TiposAceptados::AVISO);
 
             return;
         }
 
-        // (3) Motor de respuesta. null = nada que enviar (ya entregado o
-        // reclamado por otra ejecución, RF-06.11). La entrega se marca solo
-        // después de enviar con éxito: si el envío falla, el reintento reenvía.
-        $respuesta = $this->respondedor->responder($mensaje);
-        if ($respuesta === null) {
-            return;
-        }
-
-        $this->canal->enviarTexto($mensaje->identidad, $respuesta);
-        $this->respondedor->marcarEntregada($mensaje);
+        // (4) Motor de respuesta (envío y marca de entrega, RF-06.11).
+        (new EntregarRespuesta($this->canal, $this->respondedor))($mensaje);
     }
 }

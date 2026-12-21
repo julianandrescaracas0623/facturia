@@ -3,6 +3,7 @@
 use App\Application\Canal\Canal;
 use App\Application\Canal\MensajeEntrante;
 use App\Application\Canal\Respondedor;
+use App\Application\Canal\Respuesta;
 use App\Jobs\ProcesarMensajeJob;
 use App\Jobs\ProcesarPulsacionJob;
 use App\Models\IdentidadCanal;
@@ -92,11 +93,11 @@ it('RF-11.12 responde 200 y encola el procesamiento cifrado', function () {
     {
         public int $llamadas = 0;
 
-        public function responder(MensajeEntrante $mensaje): ?string
+        public function responder(MensajeEntrante $mensaje): ?Respuesta
         {
             $this->llamadas++;
 
-            return 'x';
+            return new Respuesta('x');
         }
 
         public function marcarEntregada(MensajeEntrante $mensaje): void {}

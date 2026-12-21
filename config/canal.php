@@ -26,4 +26,14 @@ return [
     // un límite por IP dejaría que un extraño agote el cupo de los autorizados.
     'webhook_por_identidad_por_minuto' => 30,
 
+    // Botón "Reintentar" ante fuente no disponible (RF-00.6, ADR 0011): un solo
+    // uso, solo el último ofrecido a la identidad, con esta vigencia.
+    'reintento' => [
+        'vigencia_min' => 10,
+    ],
+
+    'mensajes' => [
+        'boton_vencido' => 'Ese botón ya no está vigente. Escríbeme de nuevo tu consulta.',
+    ],
+
 ];
