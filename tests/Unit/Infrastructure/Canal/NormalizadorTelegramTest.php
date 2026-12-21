@@ -143,6 +143,12 @@ it('RF-11.16 descarta pulsaciones que no son del propio chat privado o con datos
     'data de 44 caracteres' => [function (array &$u) {
         $u['callback_query']['data'] = str_repeat('A', 44);
     }],
+    'data de 43 caracteres con salto de línea final' => [function (array &$u) {
+        $u['callback_query']['data'] = str_repeat('A', 43)."\n";
+    }],
+    'id de pulsación de 129 caracteres' => [function (array &$u) {
+        $u['callback_query']['id'] = str_repeat('9', 129);
+    }],
     'data de 65 bytes' => [function (array &$u) {
         $u['callback_query']['data'] = str_repeat('A', 65);
     }],

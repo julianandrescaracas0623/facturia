@@ -13,7 +13,7 @@ use InvalidArgumentException;
  */
 final readonly class Boton
 {
-    public const FORMATO_TOKEN = '/^[A-Za-z0-9_-]{43}$/';
+    public const FORMATO_TOKEN = '/^[A-Za-z0-9_-]{43}\z/';
 
     public function __construct(
         public string $etiqueta,
