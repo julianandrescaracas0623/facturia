@@ -73,6 +73,16 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Intentos de identidades no autorizadas y eventos del canal.
+        // Nunca lleva contenido de mensajes (RF-11.2).
+        'seguridad' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/seguridad.log'),
+            'level' => 'info',
+            'days' => env('LOG_SEGURIDAD_DAYS', 90),
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
