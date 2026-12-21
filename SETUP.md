@@ -91,9 +91,9 @@ php artisan serve
 ## Variables de entorno del conector (Fase 0)
 
 ```
-SVV_BASE_URL=
-SVV_USER=
-SVV_PASS=          # o SVV_TOKEN
+SISTEMA_FUENTE_URL=
+SISTEMA_FUENTE_USUARIO=
+SISTEMA_FUENTE_CLAVE=
 ```
 
 Nunca se escriben en código ni se suben al repositorio.
