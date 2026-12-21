@@ -22,7 +22,7 @@ acotadas con confirmación.
       (RF-11.1/.2/.3, RF-12.2/.3).
 - [ ] Agente con tool-calling, lista cerrada de herramientas, límite de contexto
       y minimización de datos (RF-06).
-- [ ] Caso 1 pendientes por facturar (RF-01), caso 2 facturadas y productividad
+- [ ] Caso 1 pendientes por facturar (RF-01), caso 2 facturadas
       (RF-02), caso 3 sin CUV (RF-04), consultas abiertas informativas (RF-03).
 - [ ] Criterios de "análisis" (RF-01.3, RF-02.4, RF-04.2) — requiere P-10.
 - [ ] Tipos de mensaje aceptados y URL de archivos fuera de logs (RF-11.9/.10).

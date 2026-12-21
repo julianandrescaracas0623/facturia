@@ -38,7 +38,7 @@
 - P-06 reglas de soportes
 - P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
 - P-12 Renombrador · P-13 autorización IPS · P-14 usuario dedicado · P-16 Whisper · P-17 anuladas/NC
-- Confirmar con usuario: facturadores solo por código ihcehub (nunca nombre), RN-07 provisional.
+- Facturadores: NO salen nunca (ni nombre ni código); Radi habla de facturas por número (SI1234). RF-02.2 retirado.
 
 ## Trampas conocidas
 - Repo PÚBLICO: cero secretos, cero PII (fixtures HTML anonimizados), sin URL de la instancia.

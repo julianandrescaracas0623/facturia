@@ -62,7 +62,7 @@ Credenciales solo en `.env`.
 | Caso | Descripción | Tipo | Requisitos |
 |------|-------------|------|------------|
 | 1 | Revisar y analizar facturas **pendientes por facturar** | Lectura | RF-01 |
-| 2 | Revisar y analizar facturas **ya facturadas** (incl. productividad) | Lectura | RF-02 |
+| 2 | Revisar y analizar facturas **ya facturadas** | Lectura | RF-02 |
 | 3 | Revisar y analizar facturas **sin envío de CUV** | Lectura | RF-04 |
 | — | Listar **consultas abiertas** (solo informativo) | Lectura | RF-03 |
 | 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios (PDF por adjunto de Telegram o ruta en el directorio base) | Escritura | RF-13 |
@@ -121,7 +121,7 @@ RF-04.1) se conservan. Los IDs retirados no se reutilizan.
 
 **RF-02 Facturas ya facturadas (caso 2)**
 - **RF-02.1** Cuando el usuario indique un rango de fechas, el sistema deberá listar las facturas emitidas en ese rango agrupadas por EPS con cantidad y valor total por EPS.
-- **RF-02.2** Cuando el usuario indique un rango de fechas, el sistema deberá mostrar por facturador (identificado por su código de usuario en la fuente, RN-07) la cantidad y el valor facturado en ese rango.
+- ~~RF-02.2~~ *Retirado (2026-12-21, decisión del usuario): Radi no muestra facturadores (ni nombre, ni código, ni alias); solo habla de facturas por su número y de totales (RN-07). El ID no se reutiliza.*
 - **RF-02.3** Si la fecha inicial es posterior a la final, entonces el sistema deberá rechazar la consulta con un mensaje de validación sin consultar la fuente.
 - **RF-02.4** Cuando el usuario pida analizar las facturas emitidas, el sistema deberá señalar las facturas que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
 - **RF-02.5** Si la fecha inicial o la final no es una fecha de calendario válida con formato AAAA-MM-DD, entonces el sistema deberá rechazar la consulta con un mensaje de validación sin consultar la fuente.
@@ -381,12 +381,13 @@ activarlo (fase futura).
   resto se mantiene minimizado: el texto escrito y la transcripción de voz se
   filtran antes del LLM (RF-16.15), las hojas de cálculo se leen en local y
   solo va una tabla sin columnas identificables (RF-16.26), y el audio no sale
-  del VPS (STT local). **Facturadores** *(precisión 2026-12-21, provisional
-  hasta que el usuario la confirme)*: son empleados de la IPS, no pacientes,
-  pero su nombre es dato personal; en el texto de Telegram y hacia el LLM se
-  identifican **solo por su código de usuario en ihcehub**, nunca por nombre.
-  Si el código tiene forma de documento o de correo, se reemplaza por un alias
-  (`facturador_N`). El nombre podrá ir en el Excel adjunto (Fase 2).
+  del VPS (STT local). **Facturadores** *(decidido por el usuario
+  2026-12-21)*: los datos de facturadores (nombre, código de usuario o
+  cualquier alias) **no salen de PHP**: ni al LLM, ni a Telegram, ni a logs, ni
+  al Excel adjunto (Fase 2), salvo decisión futura del usuario. Radi identifica
+  las facturas **solo por su número** (p. ej. `SI1234`) y habla de totales; no
+  hace rankings ni resúmenes por facturador. El conector real no lee el
+  facturador de ihcehub.
 - **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
   facturación y radicación. Defensa en capas: instrucciones de sistema,
   herramientas solo del dominio, respuesta de rechazo estándar en primera
@@ -483,8 +484,7 @@ activarlo (fase futura).
   confirmar: (a) implementación (faster-whisper, whisper.cpp u otra); (b) cómo se
   invoca (binario local o HTTP en `127.0.0.1`, y puerto); (c) modelo cargado
   (tamaño/idioma) y si expone algún indicador de confianza (RF-16.3).
-- [ ] **P-17** *(No bloquea T4: el Fake no tiene anulaciones)* En RF-02.1/.2,
-  ¿cuentan las facturas anuladas y las notas crédito? ¿En qué pantalla de
-  ihcehub está el facturador de cada factura y su código de usuario (no debe
-  ser la cédula)? Sale del inventario de P-01; se responde antes del conector
-  real de RF-02.
+- [ ] **P-17** *(No bloquea T4: el Fake no tiene anulaciones)* En RF-02.1,
+  ¿cuentan las facturas anuladas y las notas crédito? Sale del inventario de
+  P-01; se responde antes del conector real de RF-02. (La pregunta por el
+  facturador se retiró con RF-02.2 el 2026-12-21.)

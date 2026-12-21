@@ -171,11 +171,12 @@ son de diseño, no opcionales.
   ni una historia clínica del paciente (condición del ADR 0004).
 - **Historial:** cifrado en reposo, solo texto ya filtrado, se purga a los 60 min
   (RF-06.13/.14, ADR 0010).
-- **Facturadores (RF-02.2, RN-07):** al LLM y a Telegram solo su código de
-  usuario en ihcehub, nunca el nombre; un código con forma de documento o de
-  correo se reemplaza por un alias `facturador_N`. Los códigos no entran en la
-  lista de permitidos del filtro de salida. Condición para el conector real
-  (P-17): prueba de contrato de que el código no es la cédula del empleado.
+- **Facturadores (RN-07, decisión del usuario 2026-12-21):** sus datos
+  (nombre, código de usuario, alias) no salen de PHP: ni al LLM, ni a
+  Telegram, ni a logs, ni al Excel de Fase 2. Radi identifica facturas solo por
+  su número. Ni el puerto `LeeFacturasEmitidas` ni `Factura` tienen campo de
+  facturador, y el conector real de ihcehub no lo lee. RF-02.2 (productividad)
+  quedó retirado.
 - **Rango de fechas (RF-02.3/.5/.6):** formato, orden y tope de días (31) se
   validan en PHP antes de leer la fuente; el tope no se configura por `.env`
   ni lo decide el LLM; los mensajes de validación son fijos, sin eco.

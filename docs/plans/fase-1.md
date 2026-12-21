@@ -23,7 +23,7 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
 | T1 | **Canal**: puerto `CanalMensajeria`, `MensajeEntrante`, `CanalEnMemoria`, adaptador Telegram (webhook + Bot API), lista blanca (tabla), tipos aceptados. Sin LLM: el motor responde un texto fijo "Radi aún no está disponible". | RF-00.3 (canal), RF-11.1/.2/.3/.9/.10, RF-17.1/.2/.3/.4/.5/.7 + propuestos RF-11.11/.12 | — | seguridad |
 | T2 | **Motor del agente con LLM falso**: puerto `ModeloLenguaje`, `FakeModeloLenguaje`, bucle de *tool-calling*, lista cerrada de herramientas sobre las Actions existentes (RF-01.1/.2, RF-03.1, RF-04.1), rechazo RN-08 y RF-03.4, enmascarado de texto del usuario y de salida, historial de conversación acotado. | RF-03.4, RF-06.1/.2/.4/.5/.6/.7/.8/.9, RF-11.7, RF-16.15 | T1 | seguridad · ADR 0010 |
 | T3 | **Adaptador Anthropic** (detalle en §6, ADR 0010 punto 11): `ModeloLenguajeAnthropic` sobre el SDK oficial PHP, `claude-opus-5-5`, *thinking* adaptativo + esfuerzo `low`, *prompt caching*, `fallbacks` del servidor, errores → RF-06.9. Pruebas con Guzzle `MockHandler` como transporte. | RF-06.5/.6/.7/.8/.9/.12 (adaptador) + propuesto RF-06.15 | T2 | seguridad |
-| T4 | **Lecturas RF-02 + reintento** (detalle en §7, dos PR: T4a y T4b): puerto `LeeFacturasEmitidas`, Fake, Actions de facturadas por EPS y productividad por facturador, validación de rango (tope 31 días), herramientas nuevas, plazo por turno (T4a); botón "Reintentar" ante fuente caída (T4b). | RF-02.1/.2/.3 + propuestos RF-02.5/.6, RF-06.16/.17 (T4a); RF-00.6 + propuestos RF-11.13–.16 (T4b) | T2 | seguridad · ADR 0011 (reintento) |
+| T4 | **Lecturas RF-02 + reintento** (detalle en §7, dos PR: T4a y T4b): puerto `LeeFacturasEmitidas`, Fake, Action de facturadas por EPS, validación de rango (tope 31 días), herramienta nueva (sin facturadores), plazo por turno (T4a); botón "Reintentar" ante fuente caída (T4b). | RF-02.1/.3 (RF-02.2 retirado) + propuestos RF-02.5/.6, RF-06.16/.17 (T4a); RF-00.6 + propuestos RF-11.13–.16 (T4b) | T2 | seguridad · ADR 0011 (reintento) |
 | T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 | **diseñador-ui**, seguridad · ADR 0012 (2FA) |
 | T6 | **Voz**: `Transcriptor`, `FakeTranscriptor`, almacén temporal de medios + purga, `ffmpeg`, límites, reintento, borrado. `WhisperLocal` solo si P-16 está respondida; si no, voz deshabilitada fuera de local/testing (falla cerrado). | RF-16.1/.2/.3/.6 | T2 | seguridad |
 | T7 | **Fotos**: validación por cabecera, tamaño y dimensiones, re-codificación sin EXIF, bloque imagen al LLM como dato, alcance, borrado. | RF-16.8/.9/.10/.11/.12/.13 | T3, T6 (almacén) | seguridad |
@@ -761,7 +761,7 @@ Pruebas de soporte sin ID nuevo:
   ADR 0010 punto 12 (plazo por turno, fecha actual, errores de validación).
 - **Se entrega en dos PR apilados** (motivo: dominio de lectura y mecánica de
   botones son revisiones de seguridad distintas; PR chicos por la pila sobre #4):
-  - **T4a** — rama `feat/fase1-lecturas-rf02` (esta): RF-02.1/.2/.3 + propuestos
+  - **T4a** — rama `feat/fase1-lecturas-rf02` (esta): RF-02.1/.3 + propuestos
     RF-02.5/.6, RF-06.16, RF-06.17.
   - **T4b** — rama `feat/fase1-reintento` (apilada sobre T4a): RF-00.6 + propuestos
     RF-11.13/.14/.15/.16.
@@ -775,9 +775,9 @@ Pruebas de soporte sin ID nuevo:
 1. **Encaje con lo existente (ADR 0004).** Nuevo contrato chico
    `LeeFacturasEmitidas` en `App\Application\SistemaFuente`, extendido por
    `SistemaFuente`, ligado con `bind → make(SistemaFuente)` en todo entorno (falla
-   cerrado fuera de local/testing). Reutiliza `Factura` (se le agrega
-   `?Facturador`), `Dinero` en centavos y el reloj PSR-20. Dos Actions que leen el
-   mismo puerto; dos herramientas nuevas en el catálogo cerrado.
+   cerrado fuera de local/testing). Reutiliza `Factura` (sin cambios: **sin**
+   campo de facturador), `Dinero` en centavos y el reloj PSR-20. Una Action que
+   lee el puerto; una herramienta nueva en el catálogo cerrado (quedan 4).
 2. **Rango de fechas.** Objeto de valor de dominio `RangoFechas` (fechas de
    calendario, extremos **incluidos**, en `agente.zona_horaria` =
    `America/Bogota`). Validación en tres niveles, siempre **antes** de tocar la
@@ -785,23 +785,16 @@ Pruebas de soporte sin ID nuevo:
    tope de días (RF-02.6).
 3. **Tope de días = 31** (`sistema_fuente.rango_max_dias`, cambio por PR, sin
    `.env`). Cubre cualquier mes calendario completo (el caso típico de
-   productividad); un trimestre son tres consultas. Es conservador porque la
+   reporte mensual); un trimestre son tres consultas. Es conservador porque la
    carga real sobre ihcehub se desconoce (RNF-07, P-08); se revisa con las
    mediciones del conector real.
-4. **Facturadores y RN-07.** Son empleados de la IPS, no pacientes, pero su
-   nombre es dato personal (Ley 1581) y RN-07 limita el texto a cifras y
-   **códigos**. Decisión (provisional, el usuario puede relajarla): el
-   facturador viaja al LLM y a Telegram **solo por su código de usuario en
-   ihcehub**; el **nombre nunca** se serializa en T4 (queda en el dominio para el
-   Excel de Fase 2). Defensa en profundidad: si el código no es un código seguro
-   (`^[A-Za-z0-9._-]{1,40}$` **y** `EnmascaradorDatosPaciente` lo deja intacto),
-   la herramienta lo reemplaza por un alias `facturador_N` y marca
-   `codigo_oculto: true` (así nunca pasa una cédula o un correo usados como
-   usuario). Los códigos **no** entran en la lista de permitidos del filtro de
-   salida (sigue limitada a `numero`/`referencia`): un código seguro no lo tapa el
-   enmascarador, y uno con forma de documento ya llegó como alias. Condición
-   para el conector real (P-01): prueba de contrato de que el código de
-   facturador no es documento (como ADR 0004 punto 10).
+4. **Facturadores y RN-07** *(decisión del usuario 2026-12-21)*. Radi **no
+   muestra facturadores** en absoluto (ni nombre, ni código, ni alias): habla
+   de facturas solo por su número (p. ej. `SI1234`) y de totales. RF-02.2
+   (productividad por facturador) queda **retirado**. Consecuencias: ni
+   `Factura` ni el puerto `LeeFacturasEmitidas` tienen campo de facturador; el
+   conector real de ihcehub no lo lee; ninguna herramienta lo serializa; la
+   lista de permitidos del filtro de salida no crece (`numero`/`referencia`).
 5. **Plazo por turno (RF-06.16) en T4a, no 270 s sino 210 s.** El motor revisa el
    reloj PSR-20 **antes** de cada llamada al LLM y antes de cada herramienta; no
    puede interrumpir una llamada en curso. Por eso el peor caso es `plazo + la
@@ -829,15 +822,16 @@ Pruebas de soporte sin ID nuevo:
    misma identidad y canal) es la base que reutilizarán las confirmaciones ✅ de
    Fase 3. Detalle y seguridad en ADR 0011 y §7.7.
 9. **Prompt v2** (`resources/prompts/radi/sistema-v2.md`; v1 se conserva):
-   alcance con facturas emitidas y productividad; uso de la fecha actual para
-   fechas relativas; preguntar si falta el rango; explicar el error de
-   validación; facturadores solo por el código entregado, nunca nombres; código
-   oculto → "facturador sin código visible"; sin rankings ni juicios de
+   alcance con facturas emitidas; uso de la fecha actual para fechas
+   relativas; preguntar si falta el rango; explicar el error de validación;
+   identificar facturas solo por su número; **no hablar de facturadores** (si
+   el usuario pregunta quién facturó o pide productividad, responder que esa
+   información no está disponible en Radi); sin rankings ni juicios de
    desempeño (P-10).
 
 ### 7.2 Requisitos
 
-**T4a — vigentes:** RF-02.1, RF-02.2, RF-02.3 (con precisión "sin consultar la
+**T4a — vigentes:** RF-02.1, RF-02.3 (con precisión "sin consultar la
 fuente"). Se reverifican con las herramientas nuevas: RF-00.1, RF-00.2, RF-00.4,
 RF-06.5, RF-06.7, RF-11.7.
 
@@ -864,10 +858,8 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
 
 **Dominio** (sin `Illuminate`):
 
-- `app/Domain/Facturacion/Facturador.php` — `readonly`: `codigo`, `nombre`
-  (ambos no vacíos tras `trim`, como `Eps`). Sin documento.
-- `app/Domain/Facturacion/Factura.php` — agrega al final
-  `public ?Facturador $facturador = null` (compatible con los usos actuales).
+- `app/Domain/Facturacion/Factura.php` — **sin cambios** (no tiene ni tendrá
+  campo de facturador, RN-07).
 - `app/Domain/Compartido/RangoFechas.php` — `readonly`: `desde`, `hasta`
   (`DateTimeImmutable` a las 00:00 de la zona del rango). Constructor: `desde >
   hasta` → `RangoFechasInvalido::inicioPosteriorAFin()`.
@@ -887,7 +879,8 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
 
 - `SistemaFuente/LeeFacturasEmitidas.php` — `facturasEmitidas(RangoFechas
   $rango): list<Factura>`: facturas con fecha de emisión dentro del rango
-  (extremos incluidos), con y sin CUV; `@throws FuenteNoDisponible`.
+  (extremos incluidos), con y sin CUV; `@throws FuenteNoDisponible`. Sin
+  ningún dato de facturador (el adaptador real no lo lee).
 - `SistemaFuente/SistemaFuente.php` — extiende además `LeeFacturasEmitidas`.
 - `SistemaFuente/LimitesConsultaFuente.php` — DTO `readonly`: `rangoMaxDias`
   (≥ 1, si no excepción al construir); `verificar(RangoFechas): void` →
@@ -896,14 +889,8 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
   ReporteFacturasEmitidas`. Orden: `verificar` del tope **antes** de leer; sella
   `consultadoEn`; lee; **vuelve a filtrar** por `rango->contiene()` (defensa como
   ADR 0004 punto 8); agrupa por EPS con cantidad y total (`Dinero::sumar`).
-- `Actions/ResumirProductividadFacturadores.php` (RF-02.2) — `__invoke(RangoFechas):
-  ReporteProductividad`. Mismo orden y refiltro; agrupa por
-  `facturador->codigo`; las facturas sin facturador van a una fila con
-  `facturador = null`. Sin ordenar ni calificar (el orden lo fija la herramienta).
 - `DTO/GrupoEmitidasEps.php` (`eps`, `facturas`, `total`),
-  `DTO/ReporteFacturasEmitidas.php` (`grupos`, `rango`, `consultadoEn`),
-  `DTO/ProductividadFacturador.php` (`?facturador`, `cantidad`, `total`),
-  `DTO/ReporteProductividad.php` (`filas`, `rango`, `consultadoEn`).
+  `DTO/ReporteFacturasEmitidas.php` (`grupos`, `rango`, `consultadoEn`).
 
 **Aplicación — agente**:
 
@@ -922,14 +909,7 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
   truncados, para que el LLM no sume), `grupos` [{`eps_codigo`, `eps_nombre`,
   `cantidad`, `total_*`, `detalle` [{`numero`, `fecha`, `valor_*`}],
   `detalle_truncado`}] con tope `max_grupos` y `max_detalle`, `grupos_truncados`.
-- `Agente/Herramientas/ProductividadFacturadores.php` — nombre
-  `productividad_facturadores`. Recibe `EnmascaradorDatosPaciente`. Salida:
-  `consultado_en`, `rango`, `cantidad_total`, `total_*`, `facturadores`
-  [{`facturador`, `codigo_oculto`, `cantidad`, `total_*`}] (fila sin facturador:
-  `facturador = "sin_facturador"`), orden por total descendente y código
-  ascendente (determinista; no es criterio de análisis), tope `max_grupos`,
-  `facturadores_truncados`. **Nunca** `nombre`.
-- Esquema de entrada de ambas (compatible con `strict`, ADR 0010 11.3 y 11.8 bis
+- Esquema de entrada (compatible con `strict`, ADR 0010 11.3 y 11.8 bis
   6: sin `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `maximum`,
   `multipleOf`; la validación real es PHP):
 
@@ -966,7 +946,7 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
   `LeeFacturasEmitidas` a `CONTRATOS_DE_LECTURA`; liga `LimitesConsultaFuente`
   desde `config('sistema_fuente.rango_max_dias')`.
 - `app/Providers/AgenteServiceProvider.php` — catálogo: las tres actuales y luego
-  `FacturasEmitidasPorEps`, `ProductividadFacturadores` (orden fijo); `plazo_turno_s`
+  `FacturasEmitidasPorEps` (orden fijo, 4 en total); `plazo_turno_s`
   y `plazo_agotado` a los DTO.
 - `config/sistema_fuente.php` (nuevo, sin `.env`): `'rango_max_dias' => 31`.
   (El `timeout` de ADR 0004 punto 4 sigue sin crearse hasta el conector real.)
@@ -982,8 +962,7 @@ RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
 
 ### 7.4 T4a — pruebas Pest (una por requisito; el ID va en el nombre)
 
-Datos 100 % sintéticos (facturadores `fact-ana`, `fact-luis`; nombres
-`Nombre Sintetico Uno`), `MockClock`, `FakeModeloLenguaje`, `CanalEnMemoria`.
+Datos 100 % sintéticos (números de factura tipo `SI1234`), `MockClock`, `FakeModeloLenguaje`, `CanalEnMemoria`.
 
 | # | Archivo | Prueba |
 |---|---------|--------|
@@ -991,18 +970,18 @@ Datos 100 % sintéticos (facturadores `fact-ana`, `fact-luis`; nombres
 | 2 | ídem | `RF-02.5 rechaza fechas con formato inválido o inexistentes` — dataset: `2026-02-30`, `2026-13-01`, `2026-00-10`, `20/12/2026`, `2026-12-1`, `''`, `' 2026-12-01'`, `2026-12-01T00:00`, `+2026-12-01`, `２０２６-12-01` (dígitos de ancho completo); motivo `Formato`; el mensaje no contiene la entrada. Válidos: `2024-02-29`, `2026-12-31`. |
 | 3 | `tests/Unit/Application/Actions/ListarFacturasEmitidasTest.php` | `RF-02.1 lista las facturas emitidas en el rango agrupadas por EPS con cantidad y total` — dos EPS, centavos exactos; incluye ambos extremos; factura del 2026-11-30 23:30 Bogotá (04:30 UTC del 1.º) cuenta en noviembre; con y sin CUV cuentan; un puerto doble que devuelve facturas fuera del rango → se excluyen (refiltro). |
 | 4 | ídem | `RF-02.6 rechaza un rango que supera el tope de días sin consultar la fuente` — `rangoMaxDias = 31`: 01-01..01-31 pasa; 01-01..02-01 lanza `ExcedeMaximo` con `maxDias = 31` y el puerto espía tiene 0 lecturas; con tope 10 se respeta la config. |
-| 5 | `tests/Unit/Application/Actions/ResumirProductividadFacturadoresTest.php` | `RF-02.2 muestra por facturador la cantidad y el valor facturado en el rango` — dos facturadores y facturas sin facturador (fila `null`); totales en centavos; refiltro por rango. |
-| 6 | `tests/Feature/Agente/FacturasEmitidasTest.php` | `RF-02.1 la herramienta de facturas emitidas agrupa por EPS con cantidad y total` — guion `facturas_emitidas_por_eps` → JSON con `rango`, `cantidad_total`, `total_*` global, grupos por `eps_codigo`; con `max_grupos = 1` el total global sigue siendo el de todas. |
-| 7 | ídem | `RF-02.2 la herramienta de productividad identifica al facturador solo por su código` — el JSON de **todas** las solicitudes grabadas y el texto enviado al chat no contienen `Nombre Sintetico Uno`; códigos seguros (`fact-ana`, `FACT_01`, `ana.gomez`) salen tal cual y no se tapan en el mensaje final; dataset inseguro (`1023456789`, `52.123.456`, `ana@ips.test`, `CC1234567`, 41 caracteres) → `facturador_N` con `codigo_oculto: true` y el valor original ausente de las solicitudes. |
-| 8 | ídem | `RF-02.3 informa al LLM que la fecha inicial es posterior a la final sin consultar la fuente` — `ResultadoHerramienta` con `esError` y el texto fijo; `FuenteEspia` con 0 lecturas; el contenido no repite los argumentos. Para ambas herramientas (dataset). |
-| 9 | ídem | `RF-02.5 informa al LLM el formato de fecha inválido sin consultar la fuente` — dataset de argumentos: fecha inexistente, formato `dd/mm/aaaa`, clave ausente, entero, cadena de 5 000 caracteres; clave extra → error genérico `ERROR_ARGUMENTOS`; 0 lecturas. |
-| 10 | ídem | `RF-02.6 informa al LLM el tope de días sin consultar la fuente` — 32 días → texto fijo con "31"; 0 lecturas. |
-| 11 | ídem | `RF-00.2 corta el turno si la fuente cae en las herramientas de RF-02` — dataset ambas herramientas con Fake caído → `fuente_no_disponible`, sin 2.ª solicitud, sin turno guardado. |
-| 12 | `tests/Feature/Agente/AgenteTest.php` (ajustar #11) | `RF-06.5 expone al LLM solo la lista cerrada de herramientas` — ahora exactamente 5 nombres, en orden; recorrido recursivo de cada esquema: `additionalProperties: false` en todo objeto y ninguna de `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `maximum`, `multipleOf`. Ajustar también `ModeloLenguajeAnthropicTest` #2 (5 herramientas). |
-| 13 | `tests/Feature/Agente/PlazoTurnoTest.php` | `RF-06.16 termina el turno al alcanzar el plazo sin datos parciales` — dataset: (a) la herramienta espía avanza el `MockClock` 211 s → no hay 2.ª solicitud al LLM; (b) el guion del LLM avanza el reloj 210 s antes de devolver un `tool_use` → la herramienta no se ejecuta (0 lecturas). En ambos: se envía `plazo_agotado`, sin pie de hora, sin turno guardado, log con desenlace `plazo_agotado`. Con 209 s el turno sigue normal. |
-| 14 | `tests/Feature/Agente/AgenteTest.php` | `RF-06.17 incluye la fecha actual en el último mensaje del usuario` — `MockClock` en `2026-12-21T03:00:00Z` → primer bloque `Fecha actual: 2026-12-20 (America/Bogota).` en el último mensaje `user` de la 1.ª solicitud; `sistema` sin fecha; los mensajes del historial no la llevan; el turno guardado tiene solo la pregunta. |
-| 15 | `tests/Feature/SistemaFuente/BindingTest.php` (agregar) | `RF-00.1 resuelve LeeFacturasEmitidas a la misma instancia de SistemaFuente` — misma instancia en `testing`; falla al resolver en `production`/`staging` (dataset existente). |
-| 16 | `tests/Unit/ArquitecturaTest.php` (agregar) | `RF-00.1 el dominio no depende de Laravel` — agregar `RangoFechas`, `Facturador` y `MotivoRangoInvalido` a la guarda `class_exists`; las herramientas nuevas solo en `App\Application\Agente\Herramientas`. |
+| 5 | `tests/Feature/Agente/FacturasEmitidasTest.php` | `RF-02.1 la herramienta de facturas emitidas agrupa por EPS con cantidad y total` — guion `facturas_emitidas_por_eps` → JSON con `rango`, `cantidad_total`, `total_*` global, grupos por `eps_codigo`; con `max_grupos = 1` el total global sigue siendo el de todas. |
+| 6 | ídem | `RF-02.3 informa al LLM que la fecha inicial es posterior a la final sin consultar la fuente` — `ResultadoHerramienta` con `esError` y el texto fijo; `FuenteEspia` con 0 lecturas; el contenido no repite los argumentos. |
+| 7 | ídem | `RF-02.5 informa al LLM el formato de fecha inválido sin consultar la fuente` — dataset de argumentos: fecha inexistente, formato `dd/mm/aaaa`, clave ausente, entero, cadena de 5 000 caracteres; clave extra → error genérico `ERROR_ARGUMENTOS`; 0 lecturas. |
+| 8 | ídem | `RF-02.6 informa al LLM el tope de días sin consultar la fuente` — 32 días → texto fijo con "31"; 0 lecturas. |
+| 9 | ídem | `RF-00.2 corta el turno si la fuente cae en la herramienta de RF-02` — Fake caído → `fuente_no_disponible`, sin 2.ª solicitud, sin turno guardado. |
+| 10 | `tests/Feature/Agente/AgenteTest.php` (ajustar #11) | `RF-06.5 expone al LLM solo la lista cerrada de herramientas` — ahora exactamente 4 nombres, en orden (ninguno de facturadores ni productividad); recorrido recursivo de cada esquema: `additionalProperties: false` en todo objeto y ninguna de `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `maximum`, `multipleOf`. Ajustar también `ModeloLenguajeAnthropicTest` #2 (4 herramientas). |
+| 11 | `tests/Feature/Agente/PlazoTurnoTest.php` | `RF-06.16 termina el turno al alcanzar el plazo sin datos parciales` — dataset: (a) la herramienta espía avanza el `MockClock` 211 s → no hay 2.ª solicitud al LLM; (b) el guion del LLM avanza el reloj 210 s antes de devolver un `tool_use` → la herramienta no se ejecuta (0 lecturas). En ambos: se envía `plazo_agotado`, sin pie de hora, sin turno guardado, log con desenlace `plazo_agotado`. Con 209 s el turno sigue normal. |
+| 12 | `tests/Feature/Agente/AgenteTest.php` | `RF-06.17 incluye la fecha actual en el último mensaje del usuario` — `MockClock` en `2026-12-21T03:00:00Z` → primer bloque `Fecha actual: 2026-12-20 (America/Bogota).` en el último mensaje `user` de la 1.ª solicitud; `sistema` sin fecha; los mensajes del historial no la llevan; el turno guardado tiene solo la pregunta. |
+| 13 | `tests/Feature/SistemaFuente/BindingTest.php` (agregar) | `RF-00.1 resuelve LeeFacturasEmitidas a la misma instancia de SistemaFuente` — misma instancia en `testing`; falla al resolver en `production`/`staging` (dataset existente). |
+| 14 | `tests/Unit/ArquitecturaTest.php` (agregar) | `RF-00.1 el dominio no depende de Laravel` — agregar `RangoFechas` y `MotivoRangoInvalido` a la guarda `class_exists`; la herramienta nueva solo en `App\Application\Agente\Herramientas`. |
+| 15 | `tests/Feature/Agente/FacturasEmitidasTest.php` | `RF-02.1 ningún resultado ni texto al LLM incluye datos de facturador` (RN-07) — en el JSON de **todas** las solicitudes grabadas (sistema, mensajes, resultados de herramienta) no aparecen las claves `facturador`, `facturadores`, `usuario`, `codigo_facturador`, `codigo_oculto` ni alias `facturador_N`; no existen `App\Domain\Facturacion\Facturador` ni la Action `ResumirProductividadFacturadores`. |
+| 16 | ídem | `RF-06.6 el prompt v2 indica no hablar de facturadores` — `sistema-v2.md` contiene la instrucción de no hablar de facturadores ni hacer rankings. |
 
 Pruebas de soporte sin ID nuevo:
 - Invariante de tiempos (ADR 0010 punto 12): `plazo_turno_s + max(timeout_s ×
@@ -1010,18 +989,17 @@ Pruebas de soporte sin ID nuevo:
   + 30 ≤ ProcesarMensajeJob::$timeout` (210 + 52 + 30 = 292). Se conserva la de
   11.7.
 - `PromptEnArchivo`: `sistema-v2.md` existe, contiene ambos marcadores, la
-  cláusula de dato-no-instrucción y la instrucción de no escribir nombres de
-  facturadores; `config('agente.prompt_version') === 'v2'`.
+  cláusula de dato-no-instrucción (la de facturadores la fija la prueba 16);
+  `config('agente.prompt_version') === 'v2'`.
 - `LimitesConsultaFuente`/`LimitesAgente`: `rango_max_dias ≤ 0` o
   `plazo_turno_s ≤ 0` → excepción al resolver.
-- Logs (`Log::spy`): los argumentos de fecha y los códigos de facturador no
-  aparecen en logs del agente.
+- Logs (`Log::spy`): los argumentos de fecha no aparecen en logs del agente.
 
 ### 7.5 T4a — qué revisa `seguridad`
 
-1. **RN-07:** el nombre del facturador no sale de PHP (ni JSON al LLM, ni
-   Telegram, ni logs); alias para códigos con forma de documento o correo; la
-   lista de permitidos del filtro de salida no crece.
+1. **RN-07:** ningún dato de facturador (nombre, código, alias) existe en
+   `Factura`, el puerto ni las herramientas, ni sale de PHP (LLM, Telegram,
+   logs); la lista de permitidos del filtro de salida no crece.
 2. **Validación antes de la fuente:** formato, orden y tope se comprueban antes
    de cualquier lectura (0 lecturas en pruebas); el tope no es configurable por
    `.env` ni por el LLM; mensajes de validación fijos, sin eco de la entrada.
