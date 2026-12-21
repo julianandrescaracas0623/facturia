@@ -661,6 +661,12 @@ Propuesta en el plan `docs/plans/fase-1.md` §7 (T4a); no cambia los puntos
   parciales. `hrtime` queda solo para `duracion_ms` del log.
 - **Por qué 210 y no 270:** la revisión es cooperativa; no interrumpe una
   llamada en curso. El peor caso es `plazo + operación más larga`.
+- **Texto final pasado el plazo** (aclaración de la revisión de T4a): si la
+  llamada al LLM en curso termina después del plazo con una respuesta final de
+  texto (sin `tool_use`), se entrega con su pie de hora y se guarda el turno.
+  No inicia llamadas nuevas y la respuesta está completa, así que cumple
+  RF-06.16 (que prohíbe *nuevas* llamadas y datos *parciales*). Si la respuesta
+  trae `tool_use`, la revisión previa a cada herramienta corta el turno.
 - **Invariante nueva (la prueba un test):** `plazo_turno_s + max(llamada_llm,
   lectura_fuente) + 30 ≤ ProcesarMensajeJob::$timeout`, con `llamada_llm =
   timeout_s × (max_reintentos + 1) + max_reintentos × ESPERA_MAX_REINTENTO_S` =
