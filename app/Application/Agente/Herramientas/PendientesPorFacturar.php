@@ -34,8 +34,9 @@ final readonly class PendientesPorFacturar implements Herramienta
                 'properties' => [
                     'codigo_eps' => [
                         'type' => 'string',
+                        // Sin `pattern`: no confirmado bajo `strict` (ADR 0010 11.3);
+                        // el control es la revalidación de ejecutar().
                         'description' => 'Código de la EPS para filtrar (opcional).',
-                        'pattern' => '^[A-Za-z0-9_-]{1,20}$',
                     ],
                 ],
                 'additionalProperties' => false,

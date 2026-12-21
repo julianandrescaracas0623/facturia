@@ -161,6 +161,7 @@ el cierre automático, que salió del alcance.
 - **RF-06.12** Si el agente agota `agente.max_iteraciones` llamadas al LLM sin una respuesta final, entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales.
 - **RF-06.13** El sistema deberá guardar cifrado en reposo el texto del historial de conversación.
 - **RF-06.14** Cuando un intercambio del historial supere `agente.historial.vigencia_min` minutos, el sistema deberá eliminarlo.
+- **RF-06.15** Si el LLM termina una respuesta sin completarla (rechazo, pausa o motivo de parada desconocido), entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales y sin ejecutar las herramientas de esa respuesta.
 
 **RF-07 Cerrar consultas completas — RETIRADO**
 
@@ -438,7 +439,10 @@ activarlo (fase futura).
   de la IPS ratifique el envío de datos identificables a Telegram y de datos
   minimizados al proveedor LLM (transferencia internacional — Ley 1581), y
   también el envío de **fotos y PDF con dato identificable al proveedor LLM**,
-  que el usuario aceptó como riesgo (RN-07, ADR 0008).
+  que el usuario aceptó como riesgo (RN-07, ADR 0008). Incluye decidir la
+  **retención** de la organización en el proveedor LLM (estándar, reducida o
+  ZDR; ADR 0010 11.10). El respaldo del servidor (`fallbacks`) puede responder
+  con otro modelo de Anthropic, bajo la misma organización y la misma retención.
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,

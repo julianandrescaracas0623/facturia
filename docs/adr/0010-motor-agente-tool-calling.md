@@ -1,9 +1,8 @@
 # ADR 0010 — Motor del agente Radi: puerto `ModeloLenguaje`, bucle de *tool-calling*, historial e idempotencia
 
-- **Estado:** Aceptada (T2 de `docs/plans/fase-1.md`, revisión 2026-12-20). La sección
-  "Adaptador del proveedor" se completa en T3 (SDK oficial vs HTTP, modelo,
-  *thinking* adaptativo, *prompt caching*); nada de lo decidido aquí depende de
-  esa elección.
+- **Estado:** Aceptada (T2 de `docs/plans/fase-1.md`, revisión 2026-12-20). El
+  punto 11 "Adaptador del proveedor" se completó en T3 (plan §6); no cambia los
+  puntos 1–10.
 - **Fecha:** 2026-12-20
 - **Relación:** se apoya en ADR 0004 (puertos de lectura, falla cerrado, reloj),
   ADR 0005/0009 (canal, `Respondedor`, `ProcesarMensajeJob`) y ADR 0008 (los
@@ -309,8 +308,336 @@ texto del usuario, los argumentos, los resultados ni la respuesta.
 - T3 solo implementa `ModeloLenguaje` (mapeo de bloques, `BloqueOpaco` para
   *thinking*, errores → `ModeloNoDisponible`); el motor no cambia.
 
-## Adaptador del proveedor (se completa en T3)
+## 11. Adaptador del proveedor: `ModeloLenguajeAnthropic` (T3)
 
-*Reservado:* SDK oficial vs HTTP propio, modelo `claude-opus-5-5` y *thinking*
-adaptativo por configuración, *prompt caching* del system prompt, `max_tokens`
-y tiempos de espera.
+Fuente: documentación oficial de la API de Claude y del SDK PHP (skill
+`claude-api`, 2026-12). Lo que esa documentación **no** fija se marca como
+*verificar en el paso 0 de T3* (leer el código del SDK en `vendor/` y sus
+`examples/`); no se improvisa API del SDK.
+
+### 11.1 SDK oficial, no HTTP propio
+
+`composer require "anthropic-ai/sdk" "guzzlehttp/guzzle:^7"`, clase
+`Anthropic\Client`, versión fijada en `composer.lock` (≥ 1.5 por
+`APIStatusException::getType()`). Motivos: reintentos con *backoff* y clases de
+error tipadas por estado ya resueltos (no hay que escribir ni mantener un bucle
+de reintentos), cabeceras `anthropic-version`/`anthropic-beta` correctas, y
+mapeo camelCase → snake_case mantenido por el proveedor. El costo (una
+dependencia más) es menor que mantener a mano el contrato del API.
+
+- Solo `App\Infrastructure\Llm\` usa `Anthropic\*` y `GuzzleHttp\*` (regla
+  `arch`). Ningún tipo del SDK sale del adaptador.
+- No se usa el *tool runner* beta: el bucle es del motor (punto 3), que valida,
+  deduplica y aplica topes propios.
+- Llamada sin *streaming* (`create`): la respuesta va a Telegram completa y el
+  motor necesita la respuesta entera para decidir; *streaming* no aporta y
+  complica errores y tiempos.
+
+### 11.2 Credencial y selección (falla cerrado)
+
+- `ANTHROPIC_API_KEY` en `.env` (servidor → API key es la credencial correcta);
+  `.env.example` la deja **vacía**. Se lee en `config/agente.php`
+  (`agente.anthropic.api_key`) y se pasa **explícita** al `Client` (argumento
+  del constructor; nombre exacto: *verificar en el paso 0*). No se deja que el
+  SDK lea el entorno ni un perfil `ant auth login`: con `config:cache` el
+  `.env` no se carga, y un perfil o un `ANTHROPIC_AUTH_TOKEN` residual en el
+  VPS haría que se use otra credencial sin saberlo.
+- `AGENTE_MODELO=anthropic` liga `ModeloLenguajeAnthropic` en **cualquier**
+  entorno, **solo si** la key no está vacía. Sin key → igual que hoy: no se liga
+  `ModeloLenguaje` y `Respondedor` = `RespuestaNoDisponible`.
+- Parámetros de la key con `#[\SensitiveParameter]`; `zend.exception_ignore_args=On`
+  en producción (ADR 0004).
+
+### 11.3 Solicitud (contrato fijo)
+
+`$client->beta->messages->create(...)` (el namespace beta es necesario solo
+para `fallbacks`, 11.6; sin él, `$client->messages->create`):
+
+| Parámetro | Valor | Motivo |
+|-----------|-------|--------|
+| `model` | `agente.anthropic.modelo` = `claude-opus-5-5` (exacto, sin sufijo) | modelo fijado por la spec del plan; cambio por PR |
+| `maxTokens` | `agente.anthropic.max_tokens` = **16000** | el *thinking* cuenta contra `max_tokens`; un tope bajo corta respuestas (→ `sin_respuesta`). Solo se paga lo generado, así que un techo holgado es barato |
+| `thinking` | `['type' => 'adaptive']` explícito, sin `display` | en Opus 5.5 no se puede desactivar (`disabled` y `budget_tokens` → 400). Sin `display` el texto del razonamiento viene vacío: no hay nada que mostrar ni que pueda filtrarse |
+| `outputConfig` | `['effort' => agente.anthropic.esfuerzo]` = **`low`** | ver 11.4 |
+| `system` | un bloque de texto con el prompt versionado y `cacheControl` `ephemeral` | RF-06.6; *prompt caching* (11.5) |
+| `tools` | una entrada por `DefinicionHerramienta`, en el orden del catálogo, con `strict: true` | RF-06.5; argumentos válidos según esquema |
+| `toolChoice` | `['type' => 'auto']` explícito | `any`/`tool` dan 400 en Opus 5.5; el motor ya trata "no llamó herramienta" |
+| `messages` | mapeo de `MensajeModelo` (abajo) | — |
+| `fallbacks` + `betas` | `'default'` + `['server-side-fallback-2026-07-01']` si `agente.anthropic.fallback_servidor` | 11.6 |
+
+**Prohibido enviar** (lo verifica una prueba con lista blanca de claves del
+cuerpo): `temperature`, `top_p`, `top_k` (400 en Opus 5.5), `budget_tokens`,
+`metadata` (nada de `chat_id` ni identidad, RN-07), herramientas de servidor
+(`web_search`, `code_execution`, `bash`, …), *prefill* (el último mensaje es
+siempre de usuario), `stop_sequences`.
+
+Mapeo de bloques (claves anidadas en camelCase, como en los ejemplos del SDK
+PHP: `inputSchema`, `toolUseID`, `isError`, `cacheControl`; la prueba compara
+el JSON que sale por el cable, en snake_case):
+
+| Puerto | API |
+|--------|-----|
+| `Rol::Usuario` / `Rol::Asistente` | `user` / `assistant` |
+| `BloqueTexto` | `text` |
+| `LlamadaHerramienta` | `tool_use` (`id`, `name`, `input`; argumentos vacíos → objeto `{}`, nunca `[]`) |
+| `ResultadoHerramienta` | `tool_result` (`tool_use_id`, `content`, `is_error`) dentro del mensaje `user` (RF-06.8) |
+| `BloqueOpaco` | su `carga` tal cual (forma de cable) |
+| `DefinicionHerramienta` | `name`, `description`, `input_schema`, `strict: true` |
+
+**Esquemas con `strict`:** la documentación lista como no admitidos
+`minLength`/`maxLength`, `minimum`/`maximum`/`multipleOf` y exige
+`additionalProperties: false` en todo objeto; `pattern` no aparece en ninguna
+de las dos listas. *Verificar en el paso 0*; si no se admite, se quita `pattern`
+del esquema de `pendientes_por_facturar` (la revalidación PHP de la herramienta
+sigue siendo el control, punto 4).
+
+### 11.4 Esfuerzo: `low`
+
+El default de Opus 5.5 es `medium`; se fija **explícito** en `low` porque el
+trabajo de Radi en Fase 1 es elegir una de tres herramientas de lectura y
+redactar un resumen de cifras ya calculadas y formateadas (`total_texto`, sin
+aritmética), en un chat donde la latencia se nota y con presupuesto de tiempo
+del job acotado (11.7). La documentación recomienda `low` cuando importa el
+tiempo a la primera respuesta, y subir a `medium` si baja la calidad.
+**Criterio de cambio:** si en la prueba manual del Hito A Radi elige mal la
+herramienta, ignora un filtro de EPS o no usa los marcadores, se sube a
+`medium` (cambio de config por PR; cambiar el esfuerzo de nivel superior
+invalida la caché, irrelevante porque es constante).
+
+### 11.5 *Prompt caching*
+
+- Un solo *breakpoint*: `cacheControl` en el último (único) bloque de
+  `system`. El orden de render es `tools` → `system` → `messages`, así que se
+  cachean juntos herramientas y prompt, que son estáticos (por eso el prompt es
+  versionado y sin fecha, punto 9; el catálogo está enumerado en código y se
+  serializa siempre en el mismo orden).
+- Nada volátil antes del *breakpoint*: ni hora, ni identidad, ni versión de la
+  app en el prompt o en las descripciones de herramientas.
+- No se pone *breakpoint* en `messages`: entre turnos el historial es texto
+  filtrado distinto de lo que el modelo produjo (no hay prefijo reutilizable) y
+  dentro de un turno son 1–3 vueltas cortas. Se revisa con los tokens de caché
+  que se registran (11.9).
+- Si `tools + system` queda bajo el mínimo cacheable (512 tokens en Opus 5.5)
+  no se cachea, sin error: lo mostrará `cache_read_input_tokens = 0` en logs.
+
+### 11.6 Respuesta: `stop_reason`, bloques y rechazos
+
+**Bloques:** se mapean por el campo `type` (no por clase, para que sirvan las
+clases beta y no beta del SDK):
+
+| `type` | Puerto |
+|--------|--------|
+| `text` | `BloqueTexto` |
+| `tool_use` | `LlamadaHerramienta(id, name, input)` |
+| `thinking`, `redacted_thinking`, `fallback` | `BloqueOpaco(tipo, carga)` con la carga en forma de cable (`thinking`+`signature`, `data`, `from`/`to`); nombres de propiedades del SDK para `redacted_thinking` y `fallback`: *verificar en el paso 0* |
+| cualquier otro | la respuesta entera se trata como `Otro` sin bloques (no se puede reenviar lo que no se entiende) y se registra solo el nombre del tipo |
+
+Los `BloqueOpaco` vuelven **sin cambios** en la siguiente vuelta del mismo
+turno (Opus 5.5 liga el *thinking* al prefijo de la conversación — *preserved
+thinking* — y también devuelve como *thinking* el texto entre llamadas a
+herramientas). Como el historial entre turnos solo lleva texto (punto 7), el
+*thinking* nunca cruza turnos y dentro del turno la lista de mensajes solo
+crece: no se necesita la beta `thinking-binding-controls` ni
+`prefix_mismatch_behavior`.
+
+**Motivo de parada** (se decide por `stop_reason`, nunca por `stop_details`):
+
+| `stop_reason` | `RespuestaModelo` | Efecto en el motor (sin cambios en el motor) |
+|---------------|-------------------|-------------------------------|
+| `end_turn` | bloques mapeados, `FinTurno` | respuesta normal |
+| `tool_use` | bloques mapeados, `UsoHerramienta` | ejecuta herramientas |
+| `max_tokens` | **sin bloques**, `LimiteTokens` | `sin_respuesta` (RF-06.12); un `tool_use` cortado nunca se ejecuta |
+| `refusal` | **sin bloques**, `Otro` | `sin_respuesta`; la salida parcial se descarta y las llamadas no se ejecutan |
+| `pause_turn` | sin bloques, `Otro` | no debería ocurrir (no hay herramientas de servidor) |
+| otro / nulo | sin bloques, `Otro` | `sin_respuesta` |
+
+Vaciar los bloques en el adaptador garantiza "sin datos parciales" aunque el
+motor ejecute toda llamada que reciba.
+
+**Rechazos y `fallbacks` del servidor: se incluyen.** Opus 5.5 trae
+clasificadores (`cyber`, `bio`, `reasoning_extraction`) que pueden rechazar
+peticiones legítimas; una consulta de facturación clínica con códigos de
+diagnóstico o nombres de medicamentos en la respuesta de una EPS podría tocar
+el de `bio`. La documentación recomienda activar desde el primer día
+`fallbacks: "default"` (beta `server-side-fallback-2026-07-01`): ante un
+rechazo por política, el API reintenta en el modelo que Anthropic recomienda
+para esa categoría, en la misma solicitud. Mismo proveedor y mismo contrato de
+datos: no agrega un encargado nuevo. Detalles:
+
+- Se activa con `agente.anthropic.fallback_servidor` (por defecto `true`,
+  cambio por PR) para poder apagarlo sin tocar código si la beta cambia (un
+  400 por la beta sería `ModeloNoDisponible` en todos los mensajes).
+- El nombre del argumento PHP (`fallbacks:`) y su tipo no están documentados en
+  la referencia local del SDK PHP: *verificar en el paso 0* contra
+  `examples/` del repo del SDK. Si la versión fijada no lo expone, T3 sale
+  **sin** fallback (no se arma el cuerpo a mano) y se anota en el PR.
+- El bloque `fallback` que marca el cambio de modelo se trata como
+  `BloqueOpaco` y se reenvía en su posición (exigido por el API). Un modelo de
+  respaldo no lee el *thinking* de Opus 5.5 (lo descarta el API; no se quita a
+  mano).
+- Un `refusal` **final** (toda la cadena rechazó) → `Otro` sin bloques →
+  Radi responde `agente.mensajes.sin_respuesta` (texto fijo, invita a
+  reformular). No se crea un mensaje nuevo: decir "el proveedor rechazó por
+  `bio`" no le sirve al usuario y expondría la categoría. Se registra solo la
+  categoría (`stop_details.category`, saneada a `[a-z_]{1,40}`), nunca
+  `explanation`. Los rechazos `reasoning_extraction` no se reintentan en
+  respaldo; el prompt no pide reproducir razonamiento.
+
+### 11.7 Errores, reintentos y tiempos
+
+- **Todo** error → `ModeloNoDisponible::porFallo()` (mensaje genérico, **sin
+  encadenar**): `Anthropic\Core\Exceptions\APIStatusException` y subclases
+  (400, 401, 403, 404, 413, 429, 5xx, 504, 529), `APIConnectionException`
+  (red y tiempo agotado), `APIException` y cualquier `Throwable` del mapeo
+  (JSON inesperado). Motivo: el mensaje y `$e->response` del SDK pueden traer
+  partes de la solicitud. Se registra solo: clase corta, estado HTTP y
+  `getType()` (p. ej. `rate_limit_error`).
+- **Reintentos:** los del SDK (`maxRetries` en `requestOptions`), nunca un
+  bucle propio. `agente.anthropic.max_reintentos` = **1** (el default del SDK
+  es 2).
+- **Tiempo:** el SDK no aplica `timeout` por sí solo; se fija en el
+  `transporter` (cliente Guzzle) con `timeout` = **25 s** y
+  `connect_timeout` = **5 s**. Un intento agotado se reintenta, así que el peor
+  caso por llamada es `timeout × (max_reintentos + 1)` + *backoff*.
+- **Espera entre intentos acotada:** `maxRetryDelay` = **2 s**
+  (`ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S`) y un *middleware* quita
+  `retry-after` y `retry-after-ms` de las respuestas: el SDK obedece esas
+  cabeceras **sin tope**, así que un `retry-after: 120` dejaría el job dormido
+  más allá de su `timeout`.
+- **Invariante** (lo prueba un test): `max_iteraciones × (timeout ×
+  (max_reintentos + 1) + max_reintentos × espera_max) + 30 s de margen ≤
+  timeout del job` → 5 × (25 × 2 + 1 × 2) + 30 = 290 ≤ 300.
+  Si el job muriera por tiempo, el reintento de la cola volvería a
+  llamar al LLM (el turno no alcanzó a guardarse, punto 8). Subir el `timeout`
+  o los reintentos exige bajar `max_iteraciones` o subir el `timeout` del job
+  y `retry_after`.
+
+### 11.8 Pruebas sin red: Guzzle con `MockHandler` como `transporter`
+
+El SDK PHP documenta `requestOptions: ['transporter' => new GuzzleClient([...])]`.
+Las pruebas inyectan un `GuzzleClient` con `HandlerStack` sobre
+`GuzzleHttp\Handler\MockHandler` (respuestas JSON de ejemplo, errores HTTP y
+`ConnectException`) y `Middleware::history` (para leer cada solicitud enviada).
+Así se ejercita el SDK real: serialización a snake_case, cabeceras beta,
+reintentos y clases de error, que es justo lo que más puede romperse. `Http::fake`
+no sirve (el SDK no usa el cliente HTTP de Laravel). Un `MockHandler` sin
+respuestas lanza excepción: ninguna prueba puede salir a la red.
+
+Construcción: `ClienteAnthropicFactory` (Infraestructura) arma el `Client`
+desde config con su `transporter`; las pruebas ligan una fábrica que inyecta el
+`MockHandler`. Si en el paso 0 resulta que `transporter` no acepta un cliente
+Guzzle con *handler* propio, **alternativa**: interfaz delgada propia
+`EnviaMensajesAnthropic` (array de parámetros → respuesta decodificada) con la
+implementación real sobre el SDK y un doble en pruebas; se pierde la
+verificación de la serialización del SDK y se compensa con una prueba de
+contrato sobre el arreglo de parámetros. Se anota en el PR cuál se usó.
+
+### 11.8 bis Desvíos aceptados en la implementación de T3 (revisión 2026-12-20)
+
+SDK fijado: `anthropic-ai/sdk` **1.23.0** (Guzzle 7.18 ya estaba en el
+proyecto). Lo que sigue **prevalece** sobre lo dicho arriba en 11.1–11.8:
+
+1. **Servicio `raw` y decodificación propia.** Se llama
+   `$client->beta->messages->raw->create(...)` y el adaptador decodifica el
+   cuerpo JSON (`json_decode` con `JSON_THROW_ON_ERROR`). Motivo: el parseo del
+   SDK convierte un tipo de bloque desconocido en `BetaCompactionBlock`, lo que
+   rompería la regla "tipo desconocido → `Otro` sin bloques" (11.6, RF-06.15).
+   Los parámetros se pasan con claves de primer nivel en camelCase (argumentos
+   del SDK) y **claves anidadas en forma de cable (snake_case)**, que el SDK
+   envía tal cual (`input_schema`, `tool_use_id`, `cache_control`); reemplaza
+   la nota de 11.3 sobre claves anidadas en camelCase. Ningún tipo del SDK sale
+   del adaptador.
+2. **Siempre `beta->messages`**, también con `fallback_servidor = false` (en
+   ese caso sin `fallbacks` ni `betas`). Un solo camino de código; reemplaza
+   "sin él, `$client->messages->create`" de 11.3.
+3. **Autenticación y versión:** el SDK 1.23 envía `Authorization: Bearer <key>`
+   (no `x-api-key`) y `anthropic-version: 2026-10-21`. Lo fija el SDK, no
+   el adaptador. La key nunca se registra (11.9).
+4. **Endurecimiento del cliente** (`ClienteAnthropicFactory`): `baseUrl` fija
+   `https://api.anthropic.com` (ignora `ANTHROPIC_BASE_URL`, que podría desviar
+   la key a otro host); `openTelemetry: false` (sus variables de entorno
+   podrían volcar contenido a trazas); Guzzle con `allow_redirects => false` y
+   `http_errors => false`. **Redirecciones rechazadas:** el SDK sigue los 3xx
+   por su cuenta (aun con `allow_redirects => false`), así que un *middleware*
+   convierte toda respuesta 3xx en `RedireccionRechazada` (excepción que no es
+   PSR-18: el SDK no la reintenta ni la sigue) y el adaptador la traduce a
+   `ModeloNoDisponible`; el cuerpo nunca se reenvía a otro origen. **Lista
+   blanca de cabeceras de salida:** `authorization`, `anthropic-version`,
+   `anthropic-beta` (solo `server-side-fallback-2026-07-01`), `content-type`,
+   `content-length`, `accept`, `user-agent`, `host`, `idempotency-key` y
+   `x-stainless-*`; lo demás se quita (p. ej. lo que inyecte
+   `ANTHROPIC_CUSTOM_HEADERS`). Los *middlewares* envuelven también el
+   `HandlerStack` que inyectan las pruebas, así que quedan probados.
+5. **Bloques opacos como arreglos PHP** (`json_decode(..., true)`): un objeto
+   vacío anidado dentro de un bloque opaco volvería como `[]`. Riesgo menor
+   aceptado: `thinking`, `redacted_thinking` y `fallback` solo traen cadenas.
+   Si el API agrega un campo objeto que pueda venir vacío, se cambia a
+   decodificación con objetos para la carga opaca.
+6. **`pattern` quitado** del esquema de `pendientes_por_facturar` (no confirmado
+   bajo `strict`, 11.3); el control sigue siendo la revalidación PHP.
+7. **Pruebas:** `ClienteAnthropicFactory` se liga con `bindIf` para que volver
+   a registrar el provider no pise la fábrica sin red de una prueba (hubo un
+   incidente en desarrollo: pruebas salieron a la red real con key falsa).
+   `phpunit.xml` fija `memory_limit=1G` porque la regla `arch` expande el
+   namespace del SDK. Una prueba usa `toThrow(Exception::class)` porque Pest
+   trata una interfaz (`Throwable`) como texto de mensaje.
+8. **Red cero en la suite (obligatorio):** `phpunit.xml` fuerza
+   `AGENTE_MODELO` y `ANTHROPIC_API_KEY` vacías y el `TestCase` base liga una
+   `ClienteAnthropicFactory` cuyo *handler* lanza
+   `LogicException('Red prohibida en pruebas')`, de modo que ninguna prueba
+   pueda llamar al proveedor aunque el `.env` local tenga una key real
+   (`AnthropicFake` y `religarAnthropic` la reemplazan con su `MockHandler`).
+9. **Guzzle ≥ 7.19.1** (aviso de seguridad sobre 7.18).
+
+### 11.9 Registro
+
+`ModeloLenguajeAnthropic` recibe `LoggerInterface` y registra por llamada solo:
+modelo pedido y modelo que respondió, `stop_reason`, `usage`
+(`input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+`cache_read_input_tokens`), si corrió un respaldo (entrada `fallback_message`
+en `usage.iterations`), categoría de rechazo, duración y, en error, clase,
+estado y tipo. **Nunca** cuerpos de solicitud ni de respuesta, ni texto,
+argumentos, resultados, *thinking*, `explanation` ni cabeceras. Sin
+*middleware* de log en Guzzle. Sin *display* de *thinking* (11.3).
+
+### 11.10 Retención en el proveedor (para P-09, sin decidir)
+
+Datos que salen hacia Anthropic: prompt, historial ya enmascarado, resultados
+de herramientas (agregados y códigos) y, desde T7/T8, fotos y PDF tal cual.
+Para la ratificación de P-09 (Ley 1581, transferencia internacional) hay que
+conocer la **retención** de la organización en el proveedor. Opciones a
+presentar al responsable de datos, **sin decidir aquí**: retención estándar,
+retención reducida o **ZDR** (*zero data retention*), que se pide al proveedor
+por contrato. Hechos documentados que afectan la decisión: Opus 5.5 no tiene
+requisito de retención mínima (a diferencia de los modelos Fable/Mythos, que
+dan 400 bajo ZDR); el enrutamiento persistente de `fallbacks` guarda un
+registro por *hash* de contenido (no el contenido) y no lo guarda en
+organizaciones ZDR. Si se adopta ZDR, revisar que ninguna función usada exija
+retención (hoy ninguna de las de 11.3).
+
+### Alternativas consideradas (punto 11)
+
+- **HTTP propio con `Http::fake`:** pruebas más simples, pero hay que mantener
+  a mano reintentos, clases de error, cabeceras y el contrato del API.
+- **Envolver el SDK detrás de una interfaz propia desde el inicio:** aísla
+  más, pero las pruebas dejarían de cubrir la serialización del SDK; queda como
+  plan B (11.8).
+- **Esfuerzo `medium` (default):** más calidad potencial, más latencia y costo
+  sin necesidad demostrada para tres herramientas de lectura.
+- **Sin `fallbacks`:** más simple, pero un falso positivo del clasificador
+  deja a Radi sin responder una consulta legítima.
+- **Mensaje propio para rechazos:** descartado (11.6).
+- **`display: "summarized"`:** daría resúmenes del razonamiento que nadie lee
+  y que serían texto adicional derivado de datos.
+- ***Breakpoint* de caché también en `messages`:** paga escritura de caché con
+  pocas lecturas (11.5).
+
+### Consecuencias (punto 11)
+
+- Se agrega `anthropic-ai/sdk` a `composer.json` (Guzzle 7 ya estaba; ver 11.8 bis).
+- Se propone a la spec **RF-06.15** (respuesta incompleta del LLM; ver plan
+  §6.1).
+- Ver el riesgo de tiempos en 11.7: si Opus a `low` supera 25 s con frecuencia,
+  Radi responderá `llm_no_disponible`; se mide en el Hito A.
+- Paso de despliegue: `ANTHROPIC_API_KEY` en el `.env` del VPS y
+  `AGENTE_MODELO=anthropic`.

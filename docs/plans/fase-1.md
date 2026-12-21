@@ -22,7 +22,7 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
 |---|-------|-----------|-----------|-----------|
 | T1 | **Canal**: puerto `CanalMensajeria`, `MensajeEntrante`, `CanalEnMemoria`, adaptador Telegram (webhook + Bot API), lista blanca (tabla), tipos aceptados. Sin LLM: el motor responde un texto fijo "Radi aún no está disponible". | RF-00.3 (canal), RF-11.1/.2/.3/.9/.10, RF-17.1/.2/.3/.4/.5/.7 + propuestos RF-11.11/.12 | — | seguridad |
 | T2 | **Motor del agente con LLM falso**: puerto `ModeloLenguaje`, `FakeModeloLenguaje`, bucle de *tool-calling*, lista cerrada de herramientas sobre las Actions existentes (RF-01.1/.2, RF-03.1, RF-04.1), rechazo RN-08 y RF-03.4, enmascarado de texto del usuario y de salida, historial de conversación acotado. | RF-03.4, RF-06.1/.2/.4/.5/.6/.7/.8/.9, RF-11.7, RF-16.15 | T1 | seguridad · ADR 0010 |
-| T3 | **Adaptador Anthropic**: `ModeloLenguajeAnthropic` (SDK oficial si se confirma, si no HTTP), modelo `claude-opus-5-5` y *thinking* adaptativo por configuración, mapeo de herramientas, errores → RF-06.9. Pruebas con transporte falso. | RF-06.6, RF-06.9 (adaptador), RF-06.5 (contrato del request) | T2 | seguridad |
+| T3 | **Adaptador Anthropic** (detalle en §6, ADR 0010 punto 11): `ModeloLenguajeAnthropic` sobre el SDK oficial PHP, `claude-opus-5-5`, *thinking* adaptativo + esfuerzo `low`, *prompt caching*, `fallbacks` del servidor, errores → RF-06.9. Pruebas con Guzzle `MockHandler` como transporte. | RF-06.5/.6/.7/.8/.9/.12 (adaptador) + propuesto RF-06.15 | T2 | seguridad |
 | T4 | **Lecturas RF-02 + reintento**: puerto `LeeFacturasEmitidas`, Fake, Actions de facturadas por EPS y productividad por facturador, validación de rango, herramientas nuevas; botón "Reintentar" ante fuente caída. | RF-02.1/.2/.3, RF-00.6 | T2 | seguridad |
 | T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 | **diseñador-ui**, seguridad · ADR 0011 (2FA) |
 | T6 | **Voz**: `Transcriptor`, `FakeTranscriptor`, almacén temporal de medios + purga, `ffmpeg`, límites, reintento, borrado. `WhisperLocal` solo si P-16 está respondida; si no, voz deshabilitada fuera de local/testing (falla cerrado). | RF-16.1/.2/.3/.6 | T2 | seguridad |
@@ -286,10 +286,10 @@ y `allowed_updates`, y rechaza secretos cortos. Datos 100 % sintéticos
 
 **Riesgos**
 
-- **SDK PHP de Anthropic:** se asume que existe `anthropic-ai/sdk` oficial; si su
-  transporte no pasa por el cliente HTTP de Laravel, `Http::fake` no lo
-  intercepta y las pruebas de T3 usarán un cliente PSR-18 falso. Se verifica al
-  inicio de T3 y se decide en ADR 0010 (alternativa: HTTP propio con `Http::fake`).
+- **SDK PHP de Anthropic:** confirmado `anthropic-ai/sdk` oficial; no usa el
+  cliente HTTP de Laravel, así que las pruebas de T3 inyectan un Guzzle con
+  `MockHandler` como `transporter` (ADR 0010 11.8; plan B: interfaz delgada
+  propia). Detalles no documentados se verifican en el paso 0 de T3 (§6).
 - **Costo y latencia del LLM** (Opus + *thinking* + PDF por página): tope de
   iteraciones de herramientas, `max_tokens` y *prompt caching* por config.
 - **Inyección de instrucciones** desde texto, fuente, fotos y documentos: en
@@ -547,3 +547,206 @@ Pruebas de soporte sin ID nuevo:
    (`ShouldBeEncrypted`).
 10. **Repo público:** prompt sin datos de la IPS ni URL de la instancia;
     fixtures sintéticos.
+
+## 6. T3 en detalle — Adaptador Anthropic
+
+Rama: `feat/fase1-adaptador-anthropic` (apilada sobre `feat/fase1-motor-agente`,
+PR #6). Decisiones: **ADR 0010 punto 11**. Solo se implementa el puerto
+`ModeloLenguaje`; el motor (`Agente`) **no cambia**. Sin red: el SDK se prueba
+con un cliente Guzzle sobre `MockHandler` como `transporter`.
+
+**Paso 0 (antes de escribir pruebas):** instalar el SDK y confirmar en
+`vendor/anthropic-ai/sdk` y en `examples/` del repo del SDK, anotándolo en el
+PR: (a) argumento del constructor para la API key; (b) que `requestOptions`
+acepta `transporter` (cliente Guzzle con *handler* propio) y `maxRetries`;
+(c) argumento PHP de `fallbacks` en `beta->messages->create`; (d) propiedades
+de los bloques `redacted_thinking` y `fallback`; (e) si `strict` admite
+`pattern`. Lo que no se confirme sigue la salida prevista en ADR 0010 11.3,
+11.6 y 11.8 (sin improvisar API).
+
+**Resultado del paso 0 (2026-12-20, `anthropic-ai/sdk` v1.23.0; Guzzle 7.18 ya
+estaba en el proyecto, no se agrega restricción `guzzle:^7` aparte):**
+- (a) `new Anthropic\Client(apiKey: ..., requestOptions: [...])`, con
+  `#[\SensitiveParameter]`. Si se pasa `apiKey` explícita (aunque sea `''`) el
+  cliente **no** lee `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` ni perfiles `ant`
+  del entorno; si no se pasa nada, sí los lee → siempre pasar la key explícita.
+- (b) `RequestOptions` acepta `transporter` (PSR-18 `ClientInterface`) y
+  `maxRetries` (por defecto 2). Con `transporter` propio, `timeout` en
+  `RequestOptions` **lanza excepción**: el timeout se fija en el cliente Guzzle
+  (`timeout`/`connect_timeout`), como prevé el plan.
+- (c) `beta->messages->create(..., fallbacks: 'default'|array)` existe.
+- (d) `BetaRedactedThinkingBlock` (`type`, `data`); `BetaFallbackBlock` (`type`,
+  `from`, `to`, `trigger`).
+- (e) `BetaTool` tiene `strict`; no se confirmó soporte de `pattern` bajo
+  `strict` → **se quita `pattern` del esquema** de `pendientes_por_facturar` y
+  queda la revalidación en PHP (`Json::soloClaves` / validación de argumentos).
+- `composer audit` reporta 26 avisos en 7 paquetes preexistentes: se revisan en
+  un PR `chore` aparte.
+
+**Desvíos de implementación aceptados en la revisión (2026-12-20):** ver ADR
+0010 **11.8 bis** (servicio `raw`, siempre `beta`, auth Bearer y versión
+`2026-10-21` del SDK, `baseUrl` fija + `allow_redirects=false` +
+`openTelemetry: false`, bloques opacos como arreglos, `bindIf` de la fábrica,
+`memory_limit=1G`, `toThrow(Exception::class)`). Pendiente obligatorio antes de
+mergear: red cero en toda la suite (11.8 bis 8) y pruebas de `baseUrl` fija y
+`allow_redirects=false`.
+
+### 6.1 Requisitos que cubre
+
+En el adaptador: **RF-06.5** (contrato de la solicitud: solo el catálogo,
+`strict`, sin herramientas de servidor), **RF-06.6** (prompt en toda
+solicitud), **RF-06.7** (la solicitud no agrega identidad ni metadatos),
+**RF-06.8** (resultados como `tool_result`), **RF-06.9** (todo error →
+`ModeloNoDisponible` saneada; falla cerrado sin key), **RF-06.12** (límite de
+tokens → sin datos parciales).
+
+**Propuesto para agregar a la spec en este PR** (ADR 0010 11.6):
+
+- **RF-06.15** Si el proveedor LLM termina una respuesta sin completarla
+  (rechazo, pausa o motivo desconocido), entonces el sistema deberá responder
+  que no pudo completar la consulta, sin datos parciales y sin ejecutar las
+  herramientas pedidas en esa respuesta.
+
+No cubre: bloques de imagen/PDF (T7/T8), RF-00.6 (T4), decisión de retención
+(P-09; ver ADR 0010 11.10).
+
+### 6.2 Archivos por capa
+
+**Dominio / Aplicación** — nada nuevo (el puerto ya existe). Si el paso 0
+obligara a tocar `Agente` o el puerto, se para y se vuelve a planificar.
+
+**Infraestructura** (`app/Infrastructure/Llm/`, único lugar con `Anthropic\*`
+y `GuzzleHttp\*`):
+
+- `ModeloLenguajeAnthropic.php` — implementa `ModeloLenguaje`; arma la
+  solicitud (ADR 0010 11.3), llama siempre `beta->messages->raw->create` y
+  decodifica el cuerpo él mismo (ADR 0010 11.8 bis 1-2), traduce la respuesta
+  (11.6), captura todo error → `ModeloNoDisponible::porFallo()` sin encadenar
+  (11.7), registra solo metadatos (11.9). Recibe `Anthropic\Client`,
+  `ParametrosAnthropic` y `LoggerInterface`.
+- `TraductorAnthropic.php` — funciones puras: `SolicitudModelo` → arreglo de
+  parámetros; contenido + `stop_reason` → `RespuestaModelo` (lista blanca de
+  tipos de bloque; `max_tokens`/`refusal`/`pause_turn`/otro → sin bloques).
+  Separado para probar el mapeo sin el cliente.
+- `ParametrosAnthropic.php` — DTO `readonly` desde config: modelo, max_tokens,
+  esfuerzo (enum cerrado `low|medium|high`), timeout, connect_timeout,
+  max_reintentos, fallback_servidor.
+- `ClienteAnthropicFactory.php` — crea `Anthropic\Client` con la key
+  (`#[\SensitiveParameter]`), `transporter` Guzzle (`timeout`,
+  `connect_timeout`, sin *middleware* de log) y `maxRetries`; acepta un
+  `HandlerStack` opcional (pruebas).
+
+**Infraestructura — cambios:**
+
+- `app/Providers/AgenteServiceProvider.php` — `agente.modelo = anthropic` y
+  `agente.anthropic.api_key` no vacía (`trim`) → `ModeloLenguajeAnthropic` en
+  cualquier entorno; `Respondedor` → `Agente` cuando hay modelo (fake
+  permitido o anthropic válido); en otro caso igual que hoy. Liga
+  `ParametrosAnthropic` y `ClienteAnthropicFactory`.
+- `config/agente.php` — bloque `anthropic` (6.3).
+- `.env.example` — `ANTHROPIC_API_KEY=` vacía con comentario; comentario de
+  `AGENTE_MODELO` actualizado.
+- `composer.json` / `composer.lock` — `anthropic-ai/sdk` (Guzzle 7 ya presente).
+
+**Documentación:** `docs/security.md` §Agente (key, logs, retención pendiente
+P-09); `docs/specification.md` (RF-06.15 y nota en P-09 sobre retención/ZDR);
+`docs/plans/fase-1.md` §4 sin cambios (ya lista `ANTHROPIC_API_KEY`).
+
+**Presentación** — nada.
+
+### 6.3 Configuración
+
+`config/agente.php` (agregar; solo la key viene de `.env`, el resto cambia por PR):
+
+```php
+'anthropic' => [
+    'api_key' => env('ANTHROPIC_API_KEY'),     // vacía → Radi no disponible
+    'modelo' => 'claude-opus-5-5',             // exacto, sin sufijos
+    'esfuerzo' => 'low',                       // output_config.effort (ADR 0010 11.4)
+    'max_tokens' => 16000,                     // incluye thinking adaptativo
+    'timeout_s' => 25,                         // por intento (transporter Guzzle)
+    'connect_timeout_s' => 5,
+    'max_reintentos' => 1,                     // reintentos del SDK
+    'fallback_servidor' => true,               // fallbacks: "default" (beta)
+],
+```
+
+`.env.example`:
+
+```
+# API key de Anthropic (solo en el .env del servidor; nunca en el repo).
+# Con AGENTE_MODELO=anthropic y esta variable vacía, Radi responde "no disponible".
+ANTHROPIC_API_KEY=
+```
+
+### 6.4 Pruebas Pest (una por requisito; el ID va en el nombre)
+
+Todas sin red: `ClienteAnthropicFactory` con `MockHandler` + `Middleware::history`;
+fixtures JSON sintéticos en `tests/Fixtures/Anthropic/` (respuestas
+`end_turn`, `tool_use` con `thinking` firmado, `max_tokens` con `tool_use`
+cortado, `refusal` con texto parcial y `stop_details`, `pause_turn`, `fallback`,
+tipo desconocido); key falsa `sk-ant-prueba-NO-REAL`. `maxRetries = 0` salvo
+en la prueba 9.
+
+| # | Archivo | Prueba |
+|---|---------|--------|
+| 1 | `tests/Feature/Llm/ModeloLenguajeAnthropicTest.php` | `RF-06.6 envía el prompt de sistema versionado con cache_control en toda solicitud` — bucle de 2 vueltas (`tool_use` → `end_turn`) con `Agente` real: ambas solicitudes por el cable llevan `system[0].text` = `sistema-v1.md` y `cache_control.type = ephemeral`; `tools` + `system` idénticos byte a byte entre las dos (prefijo cacheable); nada del texto del usuario antes de `messages`. |
+| 2 | ídem | `RF-06.5 envía solo las herramientas del catálogo con strict y tool_choice auto` — `tools[*].name` = exactamente las tres del catálogo, en orden; cada una con `strict: true` e `input_schema.additionalProperties = false`; ninguna entrada con `type` (herramientas de servidor); `tool_choice = {"type":"auto"}`; ningún esquema usa `minLength`, `maxLength`, `minimum`, `maximum`, `multipleOf`. |
+| 3 | ídem | `RF-06.5 fija modelo, thinking adaptativo y esfuerzo explícitos` — `model = claude-opus-5-5`, `thinking = {"type":"adaptive"}` sin `budget_tokens` ni `display`, `output_config.effort = low`, `max_tokens = 16000`; sin `temperature`, `top_p`, `top_k`, `stop_sequences`; el último mensaje es de rol `user` (sin *prefill*). |
+| 4 | ídem | `RF-06.7 no agrega identidad del usuario ni metadatos a la solicitud` — claves de primer nivel del cuerpo ⊆ {`model`, `max_tokens`, `thinking`, `output_config`, `system`, `tools`, `tool_choice`, `messages`, `fallbacks`}; sin `metadata`; el `chat_id` / identidad del `MensajeEntrante` no aparece en el cuerpo ni en las cabeceras. |
+| 5 | ídem | `RF-06.8 entrega los resultados de herramienta como tool_result` — la 2.ª solicitud lleva un mensaje `user` con `{"type":"tool_result","tool_use_id":<id de la 1.ª respuesta>,"content":<JSON de la herramienta>}`; con `esError` → `is_error: true`; el resultado nunca aparece como bloque `text`. |
+| 6 | ídem | *(soporte, ADR 0010 punto 1)* `devuelve sin cambios el thinking firmado dentro del turno` — el bloque `thinking` (con `signature`) de la 1.ª respuesta aparece idéntico, en la misma posición y antes del `tool_use`, en el mensaje `assistant` de la 2.ª solicitud; `tool_use` con argumentos vacíos sale como `input: {}`; el historial guardado no contiene el `thinking` ni la firma. |
+| 7 | ídem | `RF-06.9 traduce todo error del proveedor a ModeloNoDisponible saneada` — dataset: 400, 401, 403, 404, 413, 429, 500, 504, 529, `ConnectException`, 200 con JSON inválido: lanza `ModeloNoDisponible`, `getPrevious() === null`, mensaje genérico; ni el mensaje ni los logs (`Log::spy`) contienen la key, el cuerpo de error del fixture ni el texto del usuario. |
+| 8 | ídem | `RF-06.9 informa error recuperable si el proveedor falla en medio del turno` — `Agente` real: 1.ª respuesta `tool_use`, 2.ª 529: se envía `agente.mensajes.llm_no_disponible`, sin datos parciales, sin turno guardado. |
+| 9 | ídem | `RF-06.9 reintenta solo lo configurado` — `max_reintentos = 1`: 529 → 200 da respuesta normal con 2 solicitudes; 529 → 529 lanza `ModeloNoDisponible` tras exactamente 2 solicitudes (nunca más: no hay bucle propio). |
+| 10 | ídem | `RF-06.12 descarta la respuesta cortada por límite de tokens` — `stop_reason = max_tokens` con texto parcial y `tool_use` cortado → `RespuestaModelo` sin bloques y `LimiteTokens`; con `Agente` real se envía `sin_respuesta` y la fuente (`FakeSistemaFuente`) no se consulta. |
+| 11 | ídem | `RF-06.15 descarta la respuesta rechazada o incompleta sin ejecutar herramientas` — dataset `refusal` (con `stop_details.category = bio`, texto parcial y `tool_use`), `pause_turn`, `stop_reason` desconocido, bloque de tipo desconocido: sin bloques y `Otro`; `Agente` envía `sin_respuesta`; la fuente no se consulta; el log lleva la categoría y nunca `explanation`. |
+| 12 | ídem | `RF-06.15 solicita respaldo del servidor ante rechazos` — con `fallback_servidor = true`: cuerpo con `fallbacks: "default"` y cabecera `anthropic-beta` con `server-side-fallback-2026-07-01`; con `false`: sin ambos. Respuesta con bloque `fallback` + `text` + `end_turn` → `BloqueOpaco('fallback')` y texto normal; el log marca respaldo usado y modelo que respondió. |
+| 13 | `tests/Feature/Agente/BindingTest.php` (agregar) | `RF-06.9 responde Radi no disponible si falta la API key de Anthropic` — dataset `AGENTE_MODELO=anthropic` con key null, `''`, `'   '`, en `testing` y `production`: `ModeloLenguaje` no resuelve, `Respondedor` = `RespuestaNoDisponible`; con key → `ModeloLenguajeAnthropic` y `Agente` (también en `production`), sin hacer ninguna solicitud al resolver. |
+| 14 | `tests/Unit/ArquitecturaTest.php` (agregar) | `RF-06.5 solo Infrastructure\Llm usa el SDK de Anthropic` — `arch`: `Anthropic` y `GuzzleHttp` usados solo desde `App\Infrastructure\Llm` (hoy ninguna otra clase de `app/` usa Guzzle directo; Telegram va por `Http`); `App\Application` no usa ninguno. Guarda `class_exists`. |
+
+Pruebas de soporte sin ID nuevo:
+- `TraductorAnthropicTest` (unitaria): mapeo de cada bloque y cada
+  `stop_reason` de las tablas de ADR 0010 11.3 y 11.6, sin cliente.
+- Invariante de tiempos: `max_iteraciones × (timeout_s × (max_reintentos + 1) +
+  max_reintentos × ESPERA_MAX_REINTENTO_S) + 30 ≤ ProcesarMensajeJob::$timeout`
+  (ADR 0010 11.7; espera entre intentos ≤ 2 s, `Retry-After` descartado).
+- Registro (`Log::spy`): una línea por llamada con modelo, `stop_reason`,
+  tokens (`input`, `output`, `cache_creation`, `cache_read`) y duración; ninguna
+  línea contiene el prompt, el texto del usuario, argumentos, resultados ni
+  `thinking`.
+- `ParametrosAnthropic`: esfuerzo fuera de `low|medium|high` o `max_tokens ≤ 0`
+  → excepción al resolver (falla cerrado, nunca 400 en producción por config).
+- `.env.example` contiene `ANTHROPIC_API_KEY=` sin valor.
+
+### 6.5 Qué revisa `seguridad` en T3
+
+1. **Credencial:** solo en `.env`; `.env.example` vacía; pasada explícita al
+   `Client` (no lectura del entorno ni de perfiles `ant`); `#[\SensitiveParameter]`;
+   ningún `dd`/`dump`/log del cliente ni de `requestOptions`.
+2. **Excepciones saneadas:** todo camino de error termina en
+   `ModeloNoDisponible` sin `previous`; nada de `$e->getMessage()` ni
+   `$e->response` del SDK en logs, respuestas ni `failed_jobs`.
+3. **Sin cuerpos en logs:** ni solicitud ni respuesta, ni *thinking*, ni
+   `stop_details.explanation`; sin *middleware* de log en Guzzle; sin
+   `display` de *thinking*.
+4. **RN-07 / RF-06.7:** el cuerpo enviado se limita a la lista blanca de claves;
+   sin `metadata` ni identidad; el adaptador no agrega datos a lo que trae
+   `SolicitudModelo`.
+5. **RF-06.5:** sin herramientas de servidor (`web_search`, `code_execution`,
+   `bash`, `text_editor`, MCP) ni *tool runner*; `strict: true`;
+   `tool_choice: auto`.
+6. **Sin datos parciales:** `max_tokens`, `refusal`, `pause_turn` y tipos
+   desconocidos llegan al motor sin bloques; ninguna llamada de esas
+   respuestas se ejecuta.
+7. **Falla cerrado:** `anthropic` sin key → `RespuestaNoDisponible`; config
+   inválida → excepción al resolver; `fake` sigue limitado a local/testing.
+8. **Tiempos:** invariante de 11.7 probada; reintentos solo del SDK.
+9. **Beta de `fallbacks`:** apagable por config; el respaldo es el mismo
+   proveedor (no agrega encargado de datos); revisar que no se use la variante
+   cliente (`fallback-credit`) sin decisión.
+10. **Retención (P-09):** anotada en `docs/specification.md` y
+    `docs/security.md` como pendiente (ADR 0010 11.10), sin decidir.
+11. **Repo público:** fixtures sintéticos; key falsa con forma evidente
+    (`sk-ant-prueba-NO-REAL`); ningún `request_id` real ni respuesta real del
+    API copiada al repo.
