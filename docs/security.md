@@ -1,34 +1,80 @@
 # Seguridad y protección de datos — Facturia
 
-Facturia maneja datos de facturación en salud. Estas reglas son de diseño, no
-opcionales.
+Facturia (y su agente Radi) maneja datos de facturación en salud. Estas reglas
+son de diseño, no opcionales.
 
 ## Principios
 
-1. **Solo lectura sobre la fuente.** Facturia lee del sistema fuente con una
-   cuenta autorizada y no escribe en él, salvo las acciones explícitamente
-   aprobadas (cerrar consultas completas, enviar CUV), siempre con confirmación.
-2. **Mínimo privilegio.** La cuenta/credencial usada tiene los permisos mínimos
-   necesarios. Facturia nunca puede más que esa cuenta.
-3. **Credenciales fuera del código.** Viven en variables de entorno / gestor de
-   secretos, nunca en el repositorio ni en logs. `.env` está en `.gitignore`.
-4. **Confirmación humana para escribir.** Ninguna acción de escritura se ejecuta
-   sin un "sí" explícito, mostrando antes exactamente qué va a pasar.
-5. **Bitácora inmutable.** Toda escritura queda registrada: usuario, acción,
-   datos afectados, fecha/hora, resultado.
-6. **Dato de paciente acotado.** No se expone dato identificable de paciente por
-   canales fuera del sistema (p. ej. una futura integración de WhatsApp responde
-   con datos agregados, no con PII).
-7. **Idempotencia.** Las acciones de escritura no duplican efectos si se repiten.
+1. **Escritura acotada sobre la fuente.** Facturia lee del sistema fuente y solo
+   escribe mediante la **lista cerrada** de operaciones de la spec (enviar al
+   PSL, RF-08; cargar soportes, RF-13), cada una con puerto propio (RF-00.7).
+   Nunca ejecuta actos clínicos (RN-09). (Reemplaza el antiguo "solo lectura
+   salvo RF-07/08"; ADR 0006.)
+2. **Mínimo privilegio (con excepción temporal aceptada).** Hoy se usa la cuenta
+   del responsable con permisos de administrador; el código no expone más
+   operaciones que las de la lista cerrada y no hay navegación genérica. Se
+   migrará a un usuario dedicado con permisos mínimos (P-14). Todo lo que haga
+   el agente queda a nombre de esa cuenta en la fuente; la bitácora de Facturia
+   distingue qué hizo el agente.
+3. **Credenciales fuera del código.** Fuente (`SISTEMA_FUENTE_*`), Telegram
+   (`TELEGRAM_*`) y proveedor LLM viven solo en `.env` / gestor de secretos,
+   nunca en el repositorio ni en logs. Parámetros con `#[\SensitiveParameter]`.
+   La cookie de sesión de ihcehub solo en caché cifrada.
+4. **Confirmación humana para escribir.** Ninguna escritura sin un "sí"
+   explícito sobre un dry-run (botón en Telegram o panel). La confirmación es de
+   un solo uso, cubre solo ese plan, expira a los 10 min y se valida contra el
+   `chat_id` emisor. El LLM solo propone; nunca ejecuta (RN-03).
+5. **2FA obligatorio para confirmar escrituras** desde cualquier canal: el
+   `chat_id` está vinculado a un usuario del panel con 2FA (RF-10.3).
+6. **Bitácora inmutable.** Escrituras, confirmaciones/cancelaciones/
+   vencimientos, descargas de Excel, cambios de lista blanca y de conocimiento.
+7. **Dato de paciente acotado por canal** (RN-07, pendiente de ratificación P-09):
+   - **Telegram:** solo cifras agregadas, números de factura y códigos; nunca
+     nombre, documento ni historia clínica. Nada de adjuntos con PII.
+   - **Excel:** almacenamiento privado, enlace firmado de 24 h, login + 2FA,
+     borrado al vencer.
+   - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
+     campos identificables antes de armar la solicitud (RF-06.7).
+8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).
+
+## Canal Telegram
+
+- Webhook con secreto (`X-Telegram-Bot-Api-Secret-Token`); se rechaza lo demás.
+- Lista blanca de `chat_id`, solo chats privados; intentos ajenos se registran
+  sin contenido y no reciben respuesta con datos.
+- `callback_data` lleva solo un identificador opaco de la propuesta.
+- Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
+  principio 7.
+
+## Agente (LLM)
+
+- Lista cerrada de herramientas del dominio; sin HTTP, archivos, consola ni
+  navegación libre (RF-06.5).
+- Instrucciones de sistema que limitan el alcance; rechazo estándar en primera
+  persona como Radi para temas ajenos (RN-08).
+- **Inyección de instrucciones:** el texto que viene de la fuente o de la base
+  de conocimiento se entrega delimitado como dato (RF-06.8); aunque el LLM fuera
+  manipulado, no puede escribir sin confirmación humana.
+
+## Conector a ihcehub
+
+- Acceso solo por la interfaz web provista, con la autorización de la IPS
+  (evidencia fuera del repo, P-13).
+- No se registran cuerpos HTML, URLs con parámetros ni respuestas completas
+  (pueden llevar PII); errores saneados (condiciones de ADR 0004).
+- Fixtures de prueba **anonimizados**: cero datos reales de pacientes en el repo
+  (el repo es público).
+- Ruta de soportes configurable y confinada a un directorio base (RF-13.3).
 
 ## Marco legal (Colombia)
 
-- Ley 1581 de 2012 (habeas data) y su régimen de datos sensibles (salud).
+- Ley 1581 de 2012 (habeas data) y su régimen de datos sensibles (salud),
+  incluida la transferencia internacional a Telegram y al proveedor LLM (P-09).
 - Ley 1273 de 2009 (delitos informáticos): el acceso siempre es por autorización
   del titular del sistema, por la puerta provista, nunca por explotación.
 
-## Autenticación de la app
+## Autenticación del panel
 
 - Login propio con contraseñas *hasheadas*.
 - Roles (responsable de facturación, administrador, auditor).
-- 2FA recomendado, obligatorio para acciones de escritura.
+- 2FA obligatorio para confirmar escrituras y para descargar Excel.

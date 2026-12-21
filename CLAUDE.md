@@ -4,9 +4,10 @@ Lee este archivo primero. Es la orientación para trabajar en **Facturia**.
 
 ## Qué es
 
-App web que consulta un sistema de facturación clínica (vía una cuenta
-autorizada, **solo lectura** sobre la fuente), entrega reportes en lenguaje
-natural y ejecuta acciones acotadas **siempre detrás de confirmación**.
+Agente inteligente **Radi** (bot de Telegram + panel web de administración) que
+opera el sistema clínico de la IPS con una cuenta autorizada: analiza facturación,
+envía reportes en Excel y ejecuta escrituras acotadas (envío al PSL, carga de
+soportes) **siempre detrás de confirmación**. Cerrar consultas está fuera de alcance.
 
 ## Regla de oro: SDD
 
@@ -67,7 +68,7 @@ pruebas en verde antes de `main`, nombres.
 
 ## Seguridad (no negociable)
 
-Ver **`docs/security.md`**: solo lectura sobre la fuente, confirmación humana
+Ver **`docs/security.md`**: escritura acotada sobre la fuente (ADR 0006), confirmación humana
 antes de cualquier escritura, credenciales solo en `.env` (nunca en el repo ni
 en logs), bitácora de toda escritura, nada de dato identificable de paciente
 fuera del sistema.

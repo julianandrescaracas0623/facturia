@@ -1,6 +1,6 @@
 # ADR 0001 — Stack: Laravel + Inertia + React
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada (el rol de la web cambia a panel administrativo: ADR 0005)
 - **Fecha:** 2026-12-14
 
 ## Contexto

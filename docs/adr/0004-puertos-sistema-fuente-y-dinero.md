@@ -1,6 +1,6 @@
 # ADR 0004 — Puertos de lectura del sistema fuente, dinero y fuente no disponible
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada (punto 1: contratos de escritura modificados por ADR 0006)
 - **Fecha:** 2026-12-14
 
 ## Contexto

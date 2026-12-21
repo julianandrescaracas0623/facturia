@@ -2,134 +2,308 @@
 
 > Documento vivo. Es la **fuente de verdad** del proyecto (SDD). Todo cambio de
 > alcance se refleja aquí primero, luego en código.
+>
+> **Reorientación 2026-12-20:** Facturia pasa de "app web con paneles" a
+> **agente inteligente** con Telegram como canal principal (ADR 0005), conector
+> por automatización web autenticada con escrituras acotadas (ADR 0006) y base
+> de conocimiento con aprobación humana (ADR 0007).
 
 ## 1. Visión
 
-Un asistente que le permite al responsable de facturación consultar el estado de
-la facturación en lenguaje natural y desde paneles, y ejecutar un conjunto
-acotado de acciones repetitivas de forma segura, sin reemplazar el criterio
-humano en lo que debe ser manual (como radicar).
+Un **agente inteligente** (LLM Claude con *tool-calling*) para el departamento
+de facturación y radicación de la IPS, que opera sobre el sistema clínico de la
+IPS (ihcehub; URL de la instancia solo en `.env`, `SISTEMA_FUENTE_URL`). El
+responsable le habla por **Telegram**; el agente revisa y analiza la
+facturación, entrega reportes (cifras en el chat, Excel por enlace seguro),
+valida y envía facturas al validador del Ministerio de Salud y carga soportes
+de radicación, **siempre** con confirmación explícita antes de escribir.
+
+**Identidad:** el agente conversacional se llama **Radi** (de radicación) y se
+presenta como "Radi, asistente de facturación y radicación de la IPS". El
+usuario de Telegram sugerido es `@RadiFacturiaBot`; el *username* exacto lo crea
+el usuario en BotFather y es configurable (`.env`). **Facturia** sigue siendo el
+nombre del proyecto, del motor y del panel.
+
+No reemplaza el criterio humano: no ejecuta actos cuya autoría deba ser de un
+profesional de salud (RN-09) y no radica de forma automática.
+
+"Aprender" no es *fine-tuning*: es una **base de conocimiento editable** (reglas
+de soportes, catálogo de rechazos, glosario, casos resueltos). El agente puede
+proponer entradas; solo rigen cuando el usuario las aprueba (RN-06, ADR 0007).
 
 ## 2. Actores y roles
 
-- **Responsable de facturación** (usuario principal): consulta y autoriza acciones.
-- **Administrador**: gestiona usuarios, permisos y configuración.
-- *(Futuro)* **Auditor**: solo lectura de reportes y bitácora.
+- **Responsable de facturación/radicación** (usuario principal y, por ahora,
+  único): conversa con el bot, autoriza escrituras, administra el panel.
+- **Administrador**: gestiona lista blanca del bot, base de conocimiento y
+  configuración desde el panel. Hoy es la misma persona que el responsable.
+- *(Futuro)* **Auditor**: solo lectura de bitácora y reportes en el panel.
+- **Sistema fuente** (ihcehub): sistema clínico/facturación de la IPS.
+- **Validador del Ministerio de Salud** ("PSL", término a confirmar, P-03):
+  valida FEV-RIPS y emite el CUV.
+- **Proveedor LLM** (Anthropic) y **Telegram**: terceros que procesan mensajes;
+  reciben solo datos minimizados (RN-07).
 
-El acceso al sistema fuente se hace con una **cuenta autorizada**, y Facturia
-nunca tiene más permisos que esa cuenta.
+**Identidad en la fuente:** Facturia entra con la **cuenta del responsable**
+(permisos de administrador) mientras se crea un usuario dedicado (P-14). Todo lo
+que el agente haga queda **a nombre de ese usuario** en el sistema fuente; el
+usuario lo acepta. La IPS autorizó el acceso automatizado (evidencia: P-13).
+Credenciales solo en `.env`.
 
 ## 3. Alcance
 
 ### Dentro de alcance
 
-**Lectura (sin riesgo, corren libres):**
-- RF-01 Pendientes por facturar, segmentado por EPS.
-- RF-02 Productividad: quién facturó qué, por rango de fechas.
-- RF-03 Consultas abiertas / incompletas, con el detalle de qué les falta.
-- RF-04 Facturas sin envío de CUV.
-- RF-05 Reporte previo a radicación (qué está listo, qué se rechazaría).
-- RF-06 Asistente en lenguaje natural que responde con los datos anteriores.
+| Caso | Descripción | Tipo | Requisitos |
+|------|-------------|------|------------|
+| 1 | Revisar y analizar facturas **pendientes por facturar** | Lectura | RF-01 |
+| 2 | Revisar y analizar facturas **ya facturadas** (incl. productividad) | Lectura | RF-02 |
+| 3 | Revisar y analizar facturas **sin envío de CUV** | Lectura | RF-04 |
+| — | Listar **consultas abiertas** (solo informativo) | Lectura | RF-03 |
+| 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios desde ruta configurable | Escritura | RF-13 |
+| 6 | **Análisis factura por factura** de la facturación electrónica ("dac.electronica", P-02) y validación de envío al PSL | Lectura | RF-05 |
+| 6 | **Enviar al PSL** las facturas no enviadas y reportar errores con su corrección | Escritura | RF-08 |
+| 7 | **Reportes Excel** detallados (facturación e historias clínicas) | Lectura | RF-14 |
+| 8 | El agente **no se sale del contexto** del dominio | Transversal | RF-06 |
+| — | Canal **Telegram** con lista blanca y confirmación por botones | Canal | RF-11 |
+| — | **Panel web administrativo** (conocimiento, bitácora, lista blanca, descargas) | Canal | RF-12 |
+| — | **Base de conocimiento** con aprobación humana | Apoyo | RF-15 |
+| — | **Bitácora** inmutable | Apoyo | RF-10 |
+| — | Disparar el **Renombrador EPS** | Apoyo | RF-09 |
 
-**Escritura (siempre detrás de confirmación explícita):**
-- RF-07 Cerrar consultas **completas** (completitud decidida por una **regla
-  determinística**, no por criterio del modelo).
-- RF-08 Enviar CUV de facturas pendientes y devolver el reporte de errores con
-  la corrección sugerida de cada uno.
+**Escrituras permitidas sobre la fuente (lista cerrada):** enviar facturas al
+PSL (RF-08) y cargar soportes (RF-13). Cualquier otra operación es lectura.
 
-**Integración / apoyo:**
-- RF-09 Disparar el **Renombrador EPS** sobre los archivos exportados para radicar.
-- RF-10 Bitácora de toda acción de escritura (quién pidió, qué hizo, cuándo, resultado).
+### Fuera de alcance
 
-### Fuera de alcance (por ahora)
-
-- Radicar de forma automática (se mantiene manual).
-- Canal de WhatsApp (fase posterior; ver `roadmap.md`).
-- Escribir o modificar datos clínicos más allá de cerrar consultas completas.
-- Mover dato identificable de paciente por canales fuera del sistema.
+- **Cerrar consultas o folios clínicos** (antiguo caso 4 / RF-07). **Decisión
+  firme del usuario:** el cierre quedaría registrado a nombre del responsable de
+  facturación y no del profesional de salud que atendió, lo que altera la
+  autoría del acto clínico (RN-09). El agente solo informa consultas abiertas
+  (RF-03) para que el profesional las cierre.
+- Escribir o modificar datos clínicos (historia, evoluciones, diagnósticos).
+- Radicar de forma automática ante la EPS (se mantiene manual).
+- Canal WhatsApp (se descarta para no depender de su API).
+- Enviar archivos con dato identificable de paciente por Telegram o por el LLM.
+- *Fine-tuning* o entrenamiento de modelos con datos de la IPS.
+- Responder preguntas ajenas al sistema clínico/facturación/radicación.
 
 ### Requisitos detallados (EARS)
 
-Formato y reglas en `docs/ears.md`. Cada ID tiene su prueba Pest. Los umbrales
-marcados `‹por definir›` se fijan con el negocio antes de implementar.
+Formato y reglas en `docs/ears.md`. Cada ID tiene su prueba Pest. Los IDs ya
+cubiertos por pruebas (RF-00.1, RF-00.2, RF-00.4, RF-01.1, RF-01.2, RF-03.1,
+RF-04.1) se conservan. Los IDs retirados no se reutilizan.
 
-**Transversales**
-- **RF-00.1** El sistema deberá leer del sistema fuente únicamente a través de la interfaz `SistemaFuente`.
+**RF-00 Transversales**
+- **RF-00.1** El sistema deberá leer del sistema fuente únicamente a través de la interfaz `SistemaFuente` y sus contratos de lectura.
 - **RF-00.2** Si el sistema fuente no está disponible durante una lectura, entonces el sistema deberá abortar el reporte sin entregar datos parciales (excepción `FuenteNoDisponible`, ADR 0004).
-- **RF-00.3** Cuando un usuario no autenticado solicite cualquier reporte, el sistema deberá redirigirlo al inicio de sesión.
-- **RF-00.4** El sistema deberá mostrar en cada reporte la fecha y hora de la consulta a la fuente (RNF-04).
-- **RF-00.5** Si una lectura del sistema fuente excede ‹por definir› s, entonces el sistema deberá tratarla como fuente no disponible (RF-00.2). `[BLOQUEADO: conector real + umbral]`
-- **RF-00.6** Si el sistema fuente no está disponible, entonces el sistema deberá mostrar al usuario un error recuperable que permita reintentar. *(capa de presentación)*
+- **RF-00.3** Si una solicitud proviene de un actor no autorizado (sin sesión válida en el panel o con `chat_id` de Telegram fuera de la lista blanca), entonces el sistema deberá rechazarla sin entregar datos. *(detalle por canal: RF-11.2, RF-12.1)*
+- **RF-00.4** El sistema deberá incluir en cada reporte (mensaje del bot, pantalla del panel o Excel) la fecha y hora de la consulta a la fuente (RNF-04).
+- **RF-00.5** Si una lectura del sistema fuente excede ‹por definir› s, entonces el sistema deberá tratarla como fuente no disponible (RF-00.2). `[BLOQUEADO: P-08]`
+- **RF-00.6** Si el sistema fuente no está disponible, entonces el sistema deberá informar al usuario un error recuperable con opción de reintentar (botón en Telegram, acción en el panel).
+- **RF-00.7** El sistema deberá escribir en el sistema fuente únicamente a través de contratos de escritura separados (`EnviaFacturaAlPsl`, `CargaSoporte`) que `SistemaFuente` no extiende (ADR 0004, ADR 0006).
+- **RF-00.8** Si una pantalla del sistema fuente no tiene la estructura esperada por el conector, entonces el sistema deberá tratarla como fuente no disponible (RF-00.2) sin interpretar datos. `[BLOQUEADO: P-01]`
 
-**RF-01 Pendientes por facturar**
+**RF-01 Pendientes por facturar (caso 1)**
 - **RF-01.1** Cuando el usuario solicite los pendientes por facturar, el sistema deberá listarlos agrupados por EPS con la suma de sus valores por EPS.
 - **RF-01.2** Cuando el usuario filtre por una EPS, el sistema deberá mostrar solo los pendientes de esa EPS.
+- **RF-01.3** Cuando el usuario pida analizar los pendientes por facturar, el sistema deberá señalar los pendientes que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
 
-**RF-02 Productividad**
-- **RF-02.1** Cuando el usuario indique un rango de fechas, el sistema deberá mostrar por facturador la cantidad y el valor facturado en ese rango.
-- **RF-02.2** Si la fecha inicial es posterior a la final, entonces el sistema deberá rechazar la consulta con un mensaje de validación.
+**RF-02 Facturas ya facturadas (caso 2)**
+- **RF-02.1** Cuando el usuario indique un rango de fechas, el sistema deberá listar las facturas emitidas en ese rango agrupadas por EPS con cantidad y valor total por EPS.
+- **RF-02.2** Cuando el usuario indique un rango de fechas, el sistema deberá mostrar por facturador la cantidad y el valor facturado en ese rango.
+- **RF-02.3** Si la fecha inicial es posterior a la final, entonces el sistema deberá rechazar la consulta con un mensaje de validación.
+- **RF-02.4** Cuando el usuario pida analizar las facturas emitidas, el sistema deberá señalar las facturas que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
 
-**RF-03 Consultas abiertas / incompletas**
+**RF-03 Consultas abiertas (solo lectura)**
+
+Se conserva como reporte informativo: una consulta abierta suele explicar por
+qué algo no se ha podido facturar, y el responsable necesita saber a qué
+profesional pedirle el cierre. Ya está implementado (RF-03.1). Los antiguos
+RF-03.2/.3 (completitud según RN-01) se **retiran**: solo servían para habilitar
+el cierre automático, que salió del alcance.
 - **RF-03.1** Cuando el usuario solicite las consultas abiertas, el sistema deberá listarlas.
-- **RF-03.2** Mientras una consulta esté incompleta, el sistema deberá mostrar la lista de campos que le faltan. `[BLOQUEADO: RN-01]`
-- **RF-03.3** Cuando el usuario solicite las consultas abiertas, el sistema deberá indicar para cada una si está completa o incompleta según RN-01. `[BLOQUEADO: RN-01]`
+- **RF-03.4** Si el usuario pide cerrar una consulta o folio, entonces el sistema deberá rechazar la solicitud indicando que el cierre corresponde al profesional de salud (RN-09).
+- ~~RF-03.2, RF-03.3~~ *Retirados (dependían de RN-01).*
 
-**RF-04 Facturas sin CUV**
+**RF-04 Facturas sin CUV (caso 3)**
 - **RF-04.1** Cuando el usuario solicite las facturas sin CUV, el sistema deberá listar las facturas sin envío de CUV agrupadas por EPS.
+- **RF-04.2** Cuando el usuario pida analizar las facturas sin CUV, el sistema deberá señalar las facturas que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
 
-**RF-05 Reporte previo a radicación**
-- **RF-05.1** Cuando el usuario solicite el reporte previo a radicación, el sistema deberá clasificar cada factura como lista o con riesgo de rechazo, indicando la causa. `[BLOQUEADO: RN-02]`
+**RF-05 Análisis factura por factura de la facturación electrónica (caso 6, lectura)** — absorbe el antiguo RF-05 (pre-radicación)
+- **RF-05.1** Cuando el usuario pida el análisis de facturación electrónica de un rango de fechas, el sistema deberá informar por cada factura su estado ante el PSL: con CUV, rechazada o no enviada. `[BLOQUEADO: P-01, P-02, P-03]`
+- **RF-05.2** Si una factura tiene rechazo del validador, entonces el sistema deberá mostrar el código, la causa y la corrección sugerida según RN-02.
+- **RF-05.3** Si el código de rechazo no existe en el catálogo vigente (RN-02), entonces el sistema deberá marcarlo "sin corrección conocida" y registrar una propuesta de entrada de catálogo (RF-15.2).
+- **RF-05.4** Cuando el usuario solicite el reporte previo a radicación, el sistema deberá clasificar cada factura como lista o con riesgo de rechazo, indicando la causa. `[BLOQUEADO: P-06, P-07]`
 
-**RF-06 Asistente en lenguaje natural**
-- **RF-06.1** Cuando el usuario haga una pregunta, el sistema deberá responder usando solo datos obtenidos por las Actions registradas como herramientas.
+**RF-06 Agente conversacional (caso 8)**
+- **RF-06.1** Cuando el usuario haga una pregunta, el sistema deberá responder usando solo datos obtenidos por las herramientas registradas.
 - **RF-06.2** Si la pregunta no puede responderse con las herramientas disponibles, entonces el sistema deberá decirlo en vez de inventar datos.
-- **RF-06.3** Si el asistente propone una acción de escritura, entonces el sistema deberá llevarla al flujo de confirmación (RN-03) sin ejecutarla.
+- **RF-06.3** Si el agente propone una acción de escritura, entonces el sistema deberá llevarla al flujo de confirmación (RN-03) sin ejecutarla.
+- **RF-06.4** Si la pregunta es ajena al sistema clínico, la facturación o la radicación, entonces el sistema deberá responder con el mensaje de rechazo estándar de Radi, en primera persona (RN-08), sin invocar herramientas.
+- **RF-06.5** El sistema deberá exponer al LLM únicamente las herramientas de una lista cerrada del dominio (sin herramientas genéricas de navegación, HTTP, archivos ni consola).
+- **RF-06.6** El sistema deberá incluir en toda solicitud al LLM las instrucciones de sistema que limitan su alcance al dominio.
+- **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
+- **RF-06.8** Cuando una herramienta devuelva texto libre proveniente de la fuente, el sistema deberá entregarlo al LLM delimitado como dato y no como instrucción.
+- **RF-06.9** Si el proveedor LLM no está disponible, entonces el sistema deberá informar un error recuperable sin ejecutar ninguna acción.
 
-**RF-07 Cerrar consultas completas** `[BLOQUEADO: RN-01]`
-- **RF-07.1** Cuando el usuario pida cerrar consultas, el sistema deberá mostrar primero cuáles se cerrarían según la regla determinística RN-01 (dry-run).
-- **RF-07.2** Cuando el usuario confirme explícitamente, el sistema deberá cerrar solo las consultas presentadas en el dry-run.
-- **RF-07.3** Si una consulta ya está cerrada, entonces el sistema deberá omitirla sin error (RN-04).
+**RF-07 Cerrar consultas completas — RETIRADO**
 
-**RF-08 Enviar CUV** `[BLOQUEADO: RN-02]`
-- **RF-08.1** Cuando el usuario pida enviar CUV, el sistema deberá mostrar primero las facturas que se enviarían (dry-run).
-- **RF-08.2** Cuando el usuario confirme explícitamente, el sistema deberá enviar el CUV de esas facturas y devolver un reporte por factura.
-- **RF-08.3** Si el validador rechaza una factura, entonces el sistema deberá mostrar el código, la causa y la corrección sugerida según RN-02.
-- **RF-08.4** Si un CUV ya fue enviado, entonces el sistema deberá omitir el reenvío (RN-04).
+Fuera de alcance por decisión firme (ver §3 "Fuera de alcance" y RN-09). El ID
+queda reservado y no se reutiliza.
 
-**RF-09 Renombrador EPS** `[BLOQUEADO: pregunta abierta]`
+**RF-08 Enviar facturas al PSL (caso 6, escritura)** — reemplaza al antiguo "Enviar CUV". `[BLOQUEADO: P-01, P-03, P-04]`
+- **RF-08.1** Cuando el usuario pida enviar al PSL las facturas no enviadas, el sistema deberá presentar primero las facturas que se enviarían (dry-run) sin enviar ninguna.
+- **RF-08.2** Cuando el usuario confirme explícitamente un plan, el sistema deberá enviar solo las facturas presentadas en ese dry-run.
+- **RF-08.3** Cuando termine un envío, el sistema deberá devolver un resultado por factura: CUV obtenido, o rechazo con código, causa y corrección (RN-02).
+- **RF-08.4** Si una factura ya tiene CUV al momento de ejecutar, entonces el sistema deberá omitir su reenvío y reportarla como omitida (RN-04).
+
+**RF-09 Renombrador EPS** `[BLOQUEADO: P-12]`
 - **RF-09.1** Cuando el usuario lo solicite y confirme, el sistema deberá ejecutar el Renombrador EPS sobre los archivos exportados y mostrar el resultado.
 
 **RF-10 Bitácora**
-- **RF-10.1** Cuando se ejecute cualquier acción de escritura, el sistema deberá registrar usuario, acción, datos afectados, fecha/hora y resultado.
+- **RF-10.1** Cuando se ejecute cualquier acción de escritura, el sistema deberá registrar usuario, canal, acción, datos afectados, fecha/hora y resultado.
 - **RF-10.2** El sistema deberá impedir la modificación o el borrado de registros de bitácora.
-- **RF-10.3** Mientras el usuario no tenga 2FA activo, el sistema deberá impedirle ejecutar acciones de escritura.
+- **RF-10.3** Mientras el usuario del panel vinculado a un `chat_id` no tenga 2FA activo, el sistema deberá impedirle confirmar acciones de escritura desde cualquier canal.
+- **RF-10.4** Cuando una propuesta de escritura sea confirmada, cancelada o expire, el sistema deberá registrar su desenlace en la bitácora.
+- **RF-10.5** Cuando cambie la lista blanca del bot o una entrada de la base de conocimiento, el sistema deberá registrar quién, qué, el valor anterior y el nuevo.
+
+**RF-11 Canal Telegram** (ADR 0005)
+- **RF-11.1** Si una actualización llega al webhook sin el token secreto configurado (cabecera `X-Telegram-Bot-Api-Secret-Token`), entonces el sistema deberá rechazarla sin procesarla.
+- **RF-11.2** Si un mensaje proviene de un `chat_id` fuera de la lista blanca, entonces el sistema deberá descartarlo sin responder datos y registrar el intento (sin el contenido del mensaje).
+- **RF-11.3** Si un mensaje proviene de un chat que no es privado (grupo, supergrupo o canal), entonces el sistema deberá descartarlo.
+- **RF-11.4** Cuando el agente proponga una escritura, el sistema deberá enviar el resumen del dry-run con botones "✅ Confirmar" y "❌ Cancelar".
+- **RF-11.5** Si se pulsa un botón de confirmación ya usado o con más de 10 minutos de emitido, entonces el sistema deberá rechazarlo sin ejecutar la acción.
+- **RF-11.6** Si un botón de confirmación se pulsa desde un `chat_id` distinto al que recibió la propuesta, entonces el sistema deberá rechazarlo sin ejecutar la acción.
+- **RF-11.7** El sistema deberá excluir de los mensajes de Telegram el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
+- **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviar por Telegram solo el enlace temporal al panel, nunca el archivo (RN-07).
+
+**RF-12 Panel web administrativo** (ADR 0005)
+- **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.
+- **RF-12.2** Cuando el administrador agregue un `chat_id` a la lista blanca, el sistema deberá vincularlo a un usuario del panel.
+- **RF-12.3** Cuando el administrador quite un `chat_id` de la lista blanca, el sistema deberá rechazar los mensajes siguientes de ese chat (RF-11.2).
+- **RF-12.4** Cuando el usuario consulte la bitácora, el sistema deberá permitir filtrarla por rango de fechas, acción y resultado.
+
+**RF-13 Carga de soportes de radicación (caso 5)**
+- **RF-13.1** El sistema deberá leer la ruta de la lista de precios desde configuración (`config('soportes.lista_precios.ruta')`, alimentada por `.env`), sin valor por defecto en el código.
+- **RF-13.2** Si la ruta de la lista de precios no está configurada, el archivo no existe o no es legible, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
+- **RF-13.3** Si la ruta resuelta (incluidos enlaces simbólicos) queda fuera del directorio base permitido (`soportes.directorio_base`), entonces el sistema deberá rechazar la carga.
+- **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, tamaño, huella SHA-256 y destino en la fuente. `[BLOQUEADO: P-05]`
+- **RF-13.5** Cuando el usuario confirme el plan, el sistema deberá cargar solo ese archivo en ese destino. `[BLOQUEADO: P-01, P-05]`
+- **RF-13.6** Si la huella del archivo cambió entre el dry-run y la ejecución, entonces el sistema deberá abortar la carga sin enviar el archivo.
+- **RF-13.7** Si el soporte ya está cargado en el destino, entonces el sistema deberá omitir la carga y reportarla como omitida (RN-04). `[BLOQUEADO: P-01, P-05]`
+- **RF-13.8** Cuando el usuario pida preparar los soportes de una factura, el sistema deberá listar los soportes requeridos según las reglas vigentes de RN-05 para su EPS y tipo de servicio. `[BLOQUEADO: P-06]`
+
+**RF-14 Reportes Excel (caso 7)**
+- **RF-14.1** Cuando el usuario pida un reporte detallado de RF-01, RF-02, RF-03, RF-04 o RF-05, el sistema deberá generar un archivo `.xlsx` con esos datos y la fecha/hora de consulta.
+- **RF-14.2** El sistema deberá guardar los Excel generados en almacenamiento privado, fuera del directorio público.
+- **RF-14.3** Cuando un Excel esté listo, el sistema deberá generar un enlace firmado que expira a las 24 horas.
+- **RF-14.4** Si el enlace se abre sin sesión autenticada con 2FA en el panel, entonces el sistema deberá exigir el inicio de sesión antes de entregar el archivo.
+- **RF-14.5** Si el enlace está vencido, entonces el sistema deberá negar la descarga.
+- **RF-14.6** Cuando venza un enlace, el sistema deberá eliminar el archivo asociado.
+- **RF-14.7** Cuando se descargue un Excel, el sistema deberá registrar en la bitácora usuario, reporte y fecha/hora.
+- **RF-14.8** Cuando el usuario pida un reporte de historias clínicas, el sistema deberá generar el Excel con las columnas definidas para ese reporte. `[BLOQUEADO: P-11]`
+
+**RF-15 Base de conocimiento con aprobación humana** (ADR 0007)
+- **RF-15.1** Cuando el usuario cree o edite una entrada en el panel, el sistema deberá guardarla como nueva versión vigente conservando las versiones anteriores.
+- **RF-15.2** Cuando el agente proponga una entrada nueva o un cambio, el sistema deberá guardarlo en estado "propuesta".
+- **RF-15.3** Mientras una entrada esté en estado "propuesta" o "rechazada", el sistema deberá excluirla del contexto del agente y de las reglas aplicadas.
+- **RF-15.4** Cuando el usuario apruebe una propuesta (en el panel o con botón en Telegram), el sistema deberá marcarla vigente.
+- **RF-15.5** Cuando el usuario rechace una propuesta, el sistema deberá marcarla "rechazada" sin borrarla.
 
 ## 4. Reglas de negocio clave
 
-- **RN-01 Definición de "consulta completa":** *(pendiente de definir con el
-  negocio)* lista explícita de campos obligatorios que habilitan el cierre.
-  Hasta definirla, RF-07 no se implementa.
-- **RN-02 Catálogo de rechazos CUV:** tabla de códigos de rechazo del validador
-  (p. ej. RVC/RVG…) → causa → corrección. La alimenta el negocio y se enriquece
-  con cada caso nuevo ("memoria que se actualiza"). Es la base de RF-08.
-- **RN-03 Confirmación obligatoria:** ninguna acción de escritura se ejecuta sin
-  un "sí" explícito del usuario, mostrando antes qué va a pasar.
-- **RN-04 Idempotencia:** una acción de escritura no debe duplicar efectos si se
-  repite (no reenviar CUV ya enviado, no recerrar).
+- **RN-01 — RETIRADA.** Era "definición de consulta completa" para habilitar el
+  cierre automático (RF-07). Al salir el cierre del alcance ya no aplica. El ID
+  no se reutiliza.
+- **RN-02 Catálogo de rechazos del validador (FEV-RIPS/PSL):** código de rechazo
+  (p. ej. RVC/RVG…) → causa → corrección sugerida. Vive en la base de
+  conocimiento; lo alimenta el negocio y crece con cada caso nuevo vía
+  propuestas aprobadas (RN-06). Base de RF-05.2, RF-05.3 y RF-08.3. Contenido
+  inicial pendiente (P-07).
+- **RN-03 Confirmación obligatoria:** ninguna escritura se ejecuta sin un "sí"
+  explícito del usuario (botón en Telegram o acción en el panel) sobre un
+  dry-run que muestra exactamente qué va a pasar. La confirmación cubre **solo**
+  ese plan, es de un solo uso y expira a los 10 minutos. El LLM nunca ejecuta:
+  solo propone.
+- **RN-04 Idempotencia:** una escritura no duplica efectos si se repite. Antes de
+  ejecutar cada elemento se vuelve a leer su estado en la fuente (no reenviar
+  factura con CUV, no recargar soporte ya cargado).
+- **RN-05 Reglas de soportes:** qué soportes (lista de precios, autorización,
+  evolución, etc.) exige cada EPS por tipo de servicio. Viven en la base de
+  conocimiento; solo aplican las vigentes. Estructura y contenido pendientes
+  (P-06).
+- **RN-06 Aprendizaje supervisado:** el agente solo **propone** entradas de
+  conocimiento; quedan vigentes únicamente cuando el usuario las aprueba. Todo
+  cambio es versionado y queda en bitácora.
+- **RN-07 Privacidad por canal** *(decisión vigente, pendiente de ratificación,
+  P-09)*: en Telegram solo cifras agregadas, números de factura y códigos (EPS,
+  rechazo); los Excel con dato identificable se entregan por enlace temporal con
+  login + 2FA al panel; al proveedor LLM se le envían agregados y códigos, nunca
+  nombre, documento ni número de historia clínica.
+- **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
+  facturación y radicación. Defensa en capas: instrucciones de sistema,
+  herramientas solo del dominio, respuesta de rechazo estándar en primera
+  persona como Radi (texto configurable; base: "Soy Radi, el asistente de
+  facturación y radicación de la IPS. Solo puedo ayudarte con el sistema
+  clínico, la facturación y la radicación.").
+- **RN-09 Autoría de actos clínicos:** Facturia no ejecuta ninguna acción cuya
+  autoría en la fuente deba corresponder a un profesional de salud (cerrar
+  consultas/folios, firmar, registrar evoluciones), porque quedaría a nombre del
+  usuario de facturación.
 
 ## 5. Requisitos no funcionales
 
 - **RNF-01 Seguridad y privacidad:** ver `docs/security.md`.
-- **RNF-02 Solo lectura sobre la fuente**, salvo las acciones RF-07/08 aprobadas.
-- **RNF-03 Auditoría:** toda escritura queda en bitácora inmutable.
-- **RNF-04 Trazabilidad de datos:** cada número en un reporte puede rastrearse a
-  su origen.
-- **RNF-05 Confiabilidad:** manejo explícito de errores y timeouts del sistema fuente.
+- **RNF-02 Escritura acotada sobre la fuente:** solo las operaciones de la lista
+  cerrada (RF-08, RF-13), cada una tras confirmación (RN-03) y con puerto propio
+  (RF-00.7). Todo lo demás es lectura.
+- **RNF-03 Auditoría:** toda escritura, confirmación y cambio de conocimiento
+  queda en bitácora inmutable.
+- **RNF-04 Trazabilidad de datos:** cada número de un reporte puede rastrearse a
+  su origen y lleva la hora de consulta.
+- **RNF-05 Confiabilidad y fragilidad del conector:** el conector por
+  automatización web se rompe si cambian las pantallas de ihcehub; debe fallar
+  cerrado (RF-00.8), con pruebas de contrato sobre fixtures HTML anonimizados y
+  manejo explícito de errores y timeouts.
+- **RNF-06 Terceros:** Telegram y el proveedor LLM reciben solo datos
+  minimizados (RN-07).
+- **RNF-07 Carga sobre la fuente:** una sola sesión del conector a la vez y
+  pausa mínima entre peticiones ‹por definir› (P-08), para no degradar el
+  sistema de la IPS.
 
 ## 6. Preguntas abiertas (a resolver antes de implementar lo que dependa)
 
-- [ ] ¿El sistema fuente expone API/exportación, o se consume autenticado por su interfaz?
-- [ ] RN-01: criterios exactos de "consulta completa".
-- [ ] RN-02: catálogo inicial de códigos de rechazo CUV.
-- [ ] ¿Dónde corre hoy el Renombrador EPS y cómo se invoca?
-- [ ] Nombre definitivo del proyecto.
+- [ ] **P-01** Inventario de pantallas/URLs de ihcehub para cada caso (pendientes,
+  facturadas, consultas abiertas, sin CUV, facturación electrónica, carga de
+  soportes); ¿cuáles exigen JavaScript?; ¿hay CAPTCHA o 2FA en el login?; ¿existe
+  un ambiente de pruebas de ihcehub? → conector real (ADR 0006).
+- [ ] **P-02** Qué es exactamente **"dac.electronica"** (¿módulo, URL o pantalla
+  de ihcehub?). *Término a confirmar.*
+- [ ] **P-03** Qué es exactamente el **"PSL"**: ¿la plataforma del MinSalud que
+  valida FEV-RIPS y emite el CUV? ¿El envío se hace desde ihcehub o desde otra
+  plataforma (con otras credenciales)? *Término a confirmar.*
+- [ ] **P-04** ¿El envío al PSL se confirma **por factura o por lote**? Si es por
+  lote, ¿tamaño máximo?
+- [ ] **P-05** Ruta de la lista de precios (se configura en `.env`), formato del
+  archivo, y **en qué pantalla/factura/radicación se carga** (¿una lista para
+  muchas facturas?).
+- [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
+  contrato/modalidad?) y reglas iniciales.
+- [ ] **P-07** RN-02: catálogo inicial de códigos de rechazo del validador.
+- [ ] **P-08** Umbral de timeout de la fuente y pausa mínima entre peticiones.
+- [ ] **P-09** Ratificación de RN-07 (Telegram solo agregados; Excel por enlace
+  de 24 h con login + 2FA; datos minimizados al proveedor LLM, que implica
+  transferencia internacional — Ley 1581) por el usuario y el responsable de
+  protección de datos de la IPS.
+- [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
+  antigüedad, causa del pendiente, valor, EPS…).
+- [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,
+  qué columnas).
+- [ ] **P-12** ¿Dónde corre hoy el Renombrador EPS y cómo se invoca?
+- [ ] **P-13** Evidencia escrita de la autorización de la IPS (guardada fuera del
+  repo) y si los términos del proveedor de ihcehub permiten automatización.
+- [ ] **P-14** Fecha y permisos mínimos del usuario dedicado que reemplazará la
+  cuenta del responsable.
+- [x] ~~**P-15** Nombre definitivo~~ Resuelto: proyecto/motor/panel = Facturia;
+  agente conversacional = **Radi** (2026-12-20).

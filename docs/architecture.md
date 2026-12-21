@@ -7,14 +7,18 @@ responsabilidades con claridad, aunque el dominio sea mediano.
 ## 1. Capas
 
 ```
-Presentación      React + Inertia (páginas, componentes, el panel de chat)
+Presentación      Bot de Telegram "Radi" (webhook + jobs) y panel web React + Inertia
       │
-Aplicación        Actions / Services  — orquestan un caso de uso
+Aplicación        Actions / agente (tool-calling) / propuestas de escritura (Command)
       │
-Dominio           Entidades, reglas de negocio puras (p. ej. "consulta completa")
+Dominio           Entidades y reglas puras (soportes por EPS, catálogo de rechazos…)
       │
-Infraestructura   Conector al sistema fuente, PostgreSQL, proveedor LLM, Renombrador
+Infraestructura   Conector ihcehub, PostgreSQL, Telegram Bot API, proveedor LLM,
+                  generador Excel, almacenamiento de soportes, Renombrador
 ```
+
+Canales (ADR 0005): Telegram es el canal principal; el panel es administrativo.
+Ambos son adaptadores de presentación sobre el mismo motor.
 
 Regla de dependencia: las capas de arriba conocen a las de abajo, nunca al revés.
 El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
@@ -22,14 +26,14 @@ El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
 ## 2. SOLID aplicado (guía de aprendizaje)
 
 - **S — Responsabilidad única:** cada *Action* hace un caso de uso y uno solo
-  (`ListarFacturasSinCuv`, `CerrarConsultasCompletas`, `EnviarCuv`).
+  (`ListarFacturasSinCuv`, `ProponerEnvioPsl`, `EjecutarEnvioPsl`).
 - **O — Abierto/cerrado:** las reglas por EPS se agregan como *estrategias*
   nuevas, sin tocar las existentes (patrón Strategy).
 - **L — Sustitución de Liskov:** cualquier implementación del conector cumple el
   mismo contrato (real, de laboratorio, o *fake* para pruebas).
 - **I — Segregación de interfaces:** contratos chicos y específicos
-  (`LeePendientesFacturar`, `LeeFacturasSinCuv`, futuro `EnviaCuv`) en vez de
-  una interfaz gigante (ADR 0004).
+  (`LeePendientesFacturar`, `LeeFacturasSinCuv`; escritura aparte:
+  `EnviaFacturaAlPsl`, `CargaSoporte`) en vez de una interfaz gigante (ADR 0004/0006).
 - **D — Inversión de dependencias:** la aplicación depende de *interfaces*
   (`SistemaFuente`), no de la clase concreta; Laravel inyecta la implementación.
 
@@ -43,40 +47,51 @@ app/
 │   ├── Eps/
 │   │   └── Eps.php
 │   ├── Consultas/
-│   │   ├── Consulta.php
-│   │   └── ReglasCompletitud.php      # RN-01 (pendiente)
+│   │   └── Consulta.php                # Solo lectura (RF-03); sin cierre (RN-09)
 │   ├── Facturacion/
 │   │   ├── Factura.php
 │   │   ├── EstadoCuv.php
 │   │   └── PendienteFacturar.php
-│   └── Cuv/
+│   ├── FacturacionElectronica/         # RF-05/RF-08 (estado ante el PSL, rechazos)
+│   ├── Soportes/                       # RN-05: soportes requeridos por factura
+│   └── Conocimiento/                   # ADR 0007: entradas, estados, versiones
 │       └── CatalogoRechazos.php        # RN-02
 ├── Application/
-│   ├── Actions/            # Un caso de uso por clase
+│   ├── Actions/            # Un caso de uso por clase (lectura)
 │   │   ├── ListarPendientesFacturar.php
 │   │   ├── ListarConsultasAbiertas.php
-│   │   ├── CerrarConsultasCompletas.php
-│   │   └── EnviarCuv.php
+│   │   └── ListarFacturasSinCuv.php
+│   ├── Escrituras/         # Command + confirmación (RN-03): Proponer* / Ejecutar*
+│   ├── Agente/             # Orquestador, lista cerrada de herramientas,
+│   │                       # puerto ModeloLenguaje, minimizador de datos (RF-06)
+│   ├── Canal/              # Puerto Notificador (mensajes, botones, enlaces)
 │   ├── DTO/                # Objetos de transferencia inmutables
-│   └── SistemaFuente/      # Puertos (ADR 0004): contratos chicos + SistemaFuente compuesto
-│       ├── SistemaFuente.php           # extends LeePendientesFacturar, LeeConsultasAbiertas, ...
+│   └── SistemaFuente/      # Puertos (ADR 0004/0006)
+│       ├── SistemaFuente.php           # extends contratos de LECTURA solamente
 │       ├── LeePendientesFacturar.php
+│       ├── EnviaFacturaAlPsl.php       # escritura, NO extendido por SistemaFuente
+│       ├── CargaSoporte.php            # escritura, NO extendido por SistemaFuente
 │       └── FuenteNoDisponible.php      # Excepción del contrato (RF-00.2)
 ├── Infrastructure/
 │   ├── SistemaFuente/
-│   │   ├── ClienteHttpSistemaFuente.php# Implementación real (pendiente)
+│   │   ├── Ihcehub/                    # Conector real por automatización web (ADR 0006)
+│   │   │   └── Pantallas/              # Un Page Object por pantalla, valida estructura
 │   │   └── FakeSistemaFuente.php       # En memoria (local/testing)
-│   ├── Renombrador/
-│   └── Llm/
+│   ├── Telegram/                       # Cliente Bot API (implementa Notificador)
+│   ├── Llm/                            # Cliente del proveedor (implementa ModeloLenguaje)
+│   ├── Excel/                          # Generador .xlsx (librería a decidir en su PR)
+│   ├── Soportes/                       # Lectura confinada de archivos de soporte
+│   └── Renombrador/
 ├── Http/
-│   ├── Controllers/        # Delgados: reciben request, llaman una Action, responden
+│   ├── Controllers/        # Delgados; incluye el webhook de Telegram
 │   └── Middleware/
+├── Jobs/                   # Procesar mensaje del bot, ejecutar escrituras confirmadas
 └── Support/
 
-resources/js/               # React + TypeScript (Inertia)
-├── Pages/
-├── Components/
-└── Layouts/
+resources/js/               # React + TypeScript (Inertia): panel administrativo
+├── pages/
+├── components/
+└── layouts/
 
 docs/                       # SDD: la especificación manda
 tests/                      # Pest: cada regla de negocio y cada Action con su prueba
@@ -90,7 +105,12 @@ tests/                      # Pest: cada regla de negocio y cada Action con su p
   solo se *ejecuta* tras el "sí" (RN-03).
 - **DTO:** datos entre capas sin filtrar modelos de Eloquent a la vista.
 - **Tool-calling (agente):** el LLM no consulta datos libremente; invoca Actions
-  registradas como herramientas, que son las mismas del dominio.
+  registradas en una lista cerrada. Las herramientas de escritura solo
+  *proponen*; la ejecución la dispara la confirmación humana (ADR 0006).
+- **Page Object:** una clase por pantalla de ihcehub que navega, extrae y valida
+  la estructura (falla cerrado si la pantalla cambió, RF-00.8).
+- **Adapter (canales):** Telegram y panel implementan la presentación sobre el
+  mismo motor (puerto `Notificador`).
 
 ## 5. Nota sobre Blade vs React
 
