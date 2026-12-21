@@ -9,7 +9,11 @@ use App\Application\Canal\CanalMensajeria;
 use App\Domain\Compartido\Dinero;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\Telegram\CanalTelegram;
+use App\Infrastructure\Llm\ClienteAnthropicFactory;
 use App\Infrastructure\Llm\FakeModeloLenguaje;
+use App\Infrastructure\Llm\ModeloLenguajeAnthropic;
+use App\Infrastructure\Llm\ParametrosAnthropic;
+use App\Infrastructure\Llm\TraductorAnthropic;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
 use App\Providers\AgenteServiceProvider;
 use App\Providers\CanalServiceProvider;
@@ -81,3 +85,20 @@ arch('RF-06.5 las herramientas solo se usan dentro del agente y su provider')
 arch('RF-06.5 el modelo falso solo se usa en el provider del agente')
     ->expect(FakeModeloLenguaje::class)
     ->toOnlyBeUsedIn([AgenteServiceProvider::class]);
+
+// Guarda propia del adaptador Anthropic (T3): sin ella, las reglas pasarían por vacías.
+it('RF-06.5 las clases del adaptador Anthropic existen (las reglas arch no son vacías)', function () {
+    expect(class_exists(ModeloLenguajeAnthropic::class))->toBeTrue()
+        ->and(class_exists(TraductorAnthropic::class))->toBeTrue()
+        ->and(class_exists(ParametrosAnthropic::class))->toBeTrue()
+        ->and(class_exists(ClienteAnthropicFactory::class))->toBeTrue();
+});
+
+arch('RF-06.5 solo Infrastructure\\Llm usa el SDK de Anthropic y Guzzle')
+    ->expect('App')
+    ->not->toUse(['Anthropic', 'GuzzleHttp'])
+    ->ignoring('App\\Infrastructure\\Llm');
+
+arch('RF-06.5 Application y Domain no usan el SDK de Anthropic ni Guzzle')
+    ->expect(['App\\Application', 'App\\Domain'])
+    ->not->toUse(['Anthropic', 'GuzzleHttp']);
