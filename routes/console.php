@@ -10,4 +10,6 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // RF-06.14: purga del historial del agente vencido (vigencia en config/agente.php).
-Schedule::command('model:prune', ['--model' => [TurnoConversacion::class]])->hourly();
+// Cada 10 min, para que un turno no sobreviva mucho más allá de la vigencia.
+// Requiere el cron `* * * * * php artisan schedule:run` (ver SETUP.md).
+Schedule::command('model:prune', ['--model' => [TurnoConversacion::class]])->everyTenMinutes();

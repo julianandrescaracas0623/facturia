@@ -105,6 +105,13 @@ Nunca se escriben en código ni se suben al repositorio.
   `debug` en producción).
 - `php.ini`: `zend.exception_ignore_args=On`, para que las trazas de excepción
   no incluyan argumentos (podrían llevar tokens o datos de pacientes).
+- **Programador de tareas (obligatorio)**: la purga del historial del agente
+  (RF-06.14) corre cada 10 minutos desde `routes/console.php`. Sin este cron el
+  historial no se purga. En el crontab del usuario que ejecuta la app:
+
+  ```
+  * * * * * cd /ruta/a/facturia && php artisan schedule:run >> /dev/null 2>&1
+  ```
 - **Proxies de confianza (`trustProxies`)**: el throttle del webhook sin secreto
   válido limita por IP (`$request->ip()`). Si el VPS pone delante un proxy
   inverso o CDN (Nginx, Cloudflare…), configura en `bootstrap/app.php`

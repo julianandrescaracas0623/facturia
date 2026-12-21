@@ -442,7 +442,7 @@ No cubre: RF-06.3 (Fase 3), RF-00.6 botón (T4), RF-06.6/.9 en el adaptador real
 - `app/Jobs/ProcesarMensajeJob.php` — `tries = 3` y *backoff* se mantienen;
   `timeout = 300`; `failed()` registra solo canal, tipo e id de mensaje.
 - `routes/console.php` — `Schedule::command('model:prune', ['--model' =>
-  TurnoConversacion::class])->hourly()`.
+  TurnoConversacion::class])->everyTenMinutes()`.
 - `config/queue.php` — `retry_after` por defecto 360 en `database` y `redis`.
 
 ### 5.3 Configuración

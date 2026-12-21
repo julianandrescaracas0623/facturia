@@ -207,7 +207,7 @@ puramente numérico escrito por el usuario sí se enmascara.
   intercambios entregados (10 mensajes) de la misma (canal, identidad), con
   antigüedad menor a `agente.historial.vigencia_min` = **60** min.
 - **Retención:** `Prunable` borra los registros con más de `vigencia_min`;
-  `model:prune` programado cada hora en `routes/console.php`. La lectura filtra
+  `model:prune` programado cada 10 minutos en `routes/console.php`. La lectura filtra
   también por antigüedad, así que un retraso de la purga no amplía el contexto.
 - **Por qué no caché:** el *store* de caché no cifra valores, se pierde con un
   `cache:clear` y la idempotencia (punto 8) necesita una restricción única
