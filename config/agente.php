@@ -4,10 +4,24 @@ return [
 
     /*
     | Modelo de lenguaje del agente Radi (ADR 0010 punto 2): `fake` (solo
-    | local/testing) | `anthropic` (T3). Sin valor por defecto: vacío o
-    | desconocido → Radi responde "aún no está disponible" (falla cerrado).
+    | local/testing) | `anthropic` (requiere `anthropic.api_key`). Sin valor por
+    | defecto: vacío o desconocido → Radi responde "aún no está disponible"
+    | (falla cerrado).
     */
     'modelo' => env('AGENTE_MODELO'),
+
+    // Adaptador Anthropic (ADR 0010 punto 11). Solo la key viene de `.env`;
+    // el resto cambia por PR.
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),  // vacía → Radi no disponible
+        'modelo' => 'claude-opus-5-5',          // exacto, sin sufijos
+        'esfuerzo' => 'low',                    // output_config.effort (11.4)
+        'max_tokens' => 16000,                  // incluye thinking adaptativo
+        'timeout_s' => 25,                      // por intento (cliente Guzzle)
+        'connect_timeout_s' => 5,
+        'max_reintentos' => 1,                  // reintentos del SDK (11.7)
+        'fallback_servidor' => true,            // fallbacks: "default" (beta, 11.6)
+    ],
 
     // Prompt de sistema: resources/prompts/radi/sistema-{version}.md (cambio por PR).
     'prompt_version' => 'v1',

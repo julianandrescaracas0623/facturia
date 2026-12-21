@@ -18,18 +18,24 @@ use App\Application\Canal\Respondedor;
 use App\Application\Canal\RespuestaNoDisponible;
 use App\Infrastructure\Agente\EloquentHistorialConversacion;
 use App\Infrastructure\Agente\PromptEnArchivo;
+use App\Infrastructure\Llm\ClienteAnthropicFactory;
 use App\Infrastructure\Llm\FakeModeloLenguaje;
+use App\Infrastructure\Llm\ModeloLenguajeAnthropic;
+use App\Infrastructure\Llm\ParametrosAnthropic;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 
 /**
  * Liga el motor del agente (ADR 0010).
  *
- * Falla cerrado (punto 2): `agente.modelo = fake` solo en local/testing;
- * vacío, desconocido o `fake` en otro entorno → ModeloLenguaje no resuelve y
- * Respondedor es RespuestaNoDisponible. `anthropic` llega en T3. Las decisiones
- * se toman al resolver (closures), no al registrar, para leer la config vigente.
+ * Falla cerrado (punto 2 y 11.2): `agente.modelo = fake` solo en
+ * local/testing; `anthropic` en cualquier entorno, solo con API key no vacía;
+ * vacío, desconocido, `fake` en otro entorno o `anthropic` sin key →
+ * ModeloLenguaje no resuelve y Respondedor es RespuestaNoDisponible. Una
+ * configuración de Anthropic inválida lanza al resolver. Las decisiones se
+ * toman al resolver (closures), no al registrar, para leer la config vigente.
  */
 final class AgenteServiceProvider extends ServiceProvider
 {
@@ -40,14 +46,32 @@ final class AgenteServiceProvider extends ServiceProvider
                 return new FakeModeloLenguaje(respuestaPorDefecto: $app->environment('local'));
             }
 
+            if ($this->anthropicConfigurado()) {
+                $parametros = $app->make(ParametrosAnthropic::class);
+
+                return new ModeloLenguajeAnthropic(
+                    $app->make(ClienteAnthropicFactory::class)->crear($this->apiKeyAnthropic(), $parametros),
+                    $parametros,
+                    $app->make(LoggerInterface::class),
+                );
+            }
+
             throw new BindingResolutionException('No hay modelo de lenguaje configurado.');
         });
 
         $this->app->bind(Respondedor::class, function (Application $app) {
-            return $this->modeloFalsoPermitido($app)
+            return $this->modeloFalsoPermitido($app) || $this->anthropicConfigurado()
                 ? $app->make(Agente::class)
                 : new RespuestaNoDisponible;
         });
+
+        $this->app->bind(ParametrosAnthropic::class, fn () => ParametrosAnthropic::desdeConfig(
+            (array) config('agente.anthropic', []),
+        ));
+
+        // Explícito (sin esto el contenedor inyectaría un HandlerStack vacío) y
+        // `bindIf`: no pisa una fábrica ya ligada (las pruebas ligan una sin red).
+        $this->app->bindIf(ClienteAnthropicFactory::class, fn () => new ClienteAnthropicFactory);
 
         // Lista cerrada, enumerada en código (RF-06.5): agregar una herramienta exige un PR.
         $this->app->bind(CatalogoHerramientas::class, fn (Application $app) => new CatalogoHerramientas(
@@ -89,5 +113,17 @@ final class AgenteServiceProvider extends ServiceProvider
     private function modeloFalsoPermitido(Application $app): bool
     {
         return config('agente.modelo') === 'fake' && $app->environment(['local', 'testing']);
+    }
+
+    private function anthropicConfigurado(): bool
+    {
+        return config('agente.modelo') === 'anthropic' && $this->apiKeyAnthropic() !== '';
+    }
+
+    private function apiKeyAnthropic(): string
+    {
+        $key = config('agente.anthropic.api_key');
+
+        return is_string($key) ? trim($key) : '';
     }
 }
