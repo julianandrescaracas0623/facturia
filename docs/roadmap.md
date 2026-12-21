@@ -16,7 +16,9 @@ acotadas con confirmación.
 
 ## Fase 1 — Radi en Telegram, lectura de casos 1-3
 
-- [ ] Bot de Telegram: webhook con secreto, lista blanca, solo chats privados
+- [ ] Puerto `CanalMensajeria`, selección por configuración y falla cerrado;
+      lista blanca por (canal, identidad) (RF-17.1–.6, ADR 0009).
+- [ ] Adaptador Telegram: webhook con secreto, lista blanca, solo chats privados
       (RF-11.1/.2/.3, RF-12.2/.3).
 - [ ] Agente con tool-calling, lista cerrada de herramientas, límite de contexto
       y minimización de datos (RF-06).
@@ -30,11 +32,19 @@ acotadas con confirmación.
 - [ ] **Fotos** (ADR 0008): análisis con visión del LLM, alcance, validación,
       EXIF, inyección, borrado y propuesta de catálogo (RF-16.8–.14).
 - [ ] Filtro de documento/historia sobre texto y transcripción (RF-16.15).
+- [ ] **Documentos** (ADR 0008): aceptar `.pdf`, `.xlsx`, `.csv`; tamaño y tipo
+      real, dato-no-instrucción, alcance y borrado (RF-16.16–.20); PDF al LLM
+      con `InspectorPdf` (RF-16.21–.24); hojas con `LectorTabular`
+      (PhpSpreadsheet): filtro de columnas, solo datos, macros, zip bomb,
+      truncado y CSV (RF-16.25–.31).
+- [ ] Confirmar datos del servicio Whisper ya instalado (P-16) en el PR de
+      `WhisperLocal`.
 
 ## Fase 2 — Reportes Excel
 
 - [ ] Generación `.xlsx` y envío como adjunto al chat privado autorizado; borrado
       de la copia local tras la entrega; envío en bitácora (RF-14.1–.7, RF-11.8).
+- [ ] Textos con `=`, `+`, `-`, `@` escritos como literal (RF-14.9).
 - [ ] Reportes de historias clínicas (RF-14.8) — requiere P-11.
 - [ ] Ratificación de la política de privacidad (P-09).
 
@@ -50,7 +60,12 @@ acotadas con confirmación.
 ## Fase 4 — Carga de soportes (MVP: lista de precios)
 
 - [ ] Ruta configurable y validaciones (RF-13.1/.2/.3/.6).
-- [ ] Carga con dry-run y confirmación (RF-13.4/.5/.7) — requiere P-05.
+- [ ] Origen por adjunto de Telegram: PDF sin contenido activo y retención
+      hasta ejecutar/cancelar/vencer (RF-13.10/.11/.12).
+- [ ] Búsqueda del registro de Radicación 2284 por n.º de factura, ID de
+      factura o ID de ingreso (RF-13.13/.14/.15).
+- [ ] Dry-run y "Desde el sistema" = NO (RF-13.4/.9); carga e idempotencia
+      (RF-13.5/.7) — requieren P-01 (P-05 resuelta).
 
 ## Fase 5 — Base de conocimiento
 
@@ -61,6 +76,15 @@ acotadas con confirmación.
 *Nota:* la tabla de rechazos de RF-05.2 necesita una versión mínima de la base
 de conocimiento ya en la Fase 3; la Fase 5 completa la gestión y las propuestas.
 
+## Fase futura (sin fecha) — Canal WhatsApp
+
+- [ ] Adaptador `WhatsApp` (Cloud API de Meta) sobre el puerto
+      `CanalMensajeria`, mismo motor (ADR 0009, RF-17): firma HMAC del webhook,
+      solo 1:1, *reply buttons* ✅/❌, medios sin registrar URL ni token.
+- [ ] Prerrequisitos: cuenta Meta Business verificada, número dedicado,
+      plantillas aprobadas (mensajes fuera de la ventana de 24 h), costo por
+      conversación; RN-07 y P-09 actualizadas (Meta como tercero receptor).
+
 ## Pendiente sin fase
 
 - [ ] RF-09 Renombrador EPS — requiere P-12.
@@ -69,7 +93,6 @@ de conocimiento ya en la Fase 3; la Fase 5 completa la gestión y las propuestas
 ## Retirado
 
 - ~~Cerrar consultas completas (RF-07)~~: fuera de alcance (RN-09).
-- ~~Canal WhatsApp~~: reemplazado por Telegram.
 
 ## Principio transversal
 

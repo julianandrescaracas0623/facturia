@@ -1,6 +1,7 @@
 # ADR 0005 — Telegram como canal principal (agente "Radi") y panel web administrativo
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada; **modificada por ADR 0009** (canal intercambiable,
+  WhatsApp como fase futura)
 - **Fecha:** 2026-12-20
 - **Relación:** complementa ADR 0001 (el stack se mantiene; cambia el rol de la web).
 
@@ -50,13 +51,15 @@ Telegram (tercero fuera de Colombia).
    0001/0002): base de conocimiento (aprobar propuestas), bitácora, lista blanca
    del bot, descarga de reportes. No es el canal del día a día.
 7. **El motor es independiente del canal.** Telegram y el panel son adaptadores
-   de presentación que llaman a las mismas Actions/agente de Aplicación. Un
-   puerto `Notificador` (Aplicación) abstrae el envío de mensajes y botones.
+   de presentación que llaman a las mismas Actions/agente de Aplicación. *(ADR
+   0009: el puerto pasa a ser `CanalMensajeria`, entrada y salida, y la lista
+   blanca se identifica por canal + identidad.)*
 
 ## Alternativas consideradas
 
 - **WhatsApp Business API:** más usado en Colombia, pero exige proveedor/Meta,
-  plantillas aprobadas y costo por conversación. Descartado por el usuario.
+  plantillas aprobadas y costo por conversación. Descartado por el usuario
+  como canal inicial; **reabierto como fase futura en ADR 0009**.
 - **Solo panel web con chat embebido:** más control de privacidad, pero no
   encaja con el uso móvil cotidiano; queda como canal secundario posible.
 - **Telegram con *long polling*:** no requiere HTTPS público, pero mantiene un

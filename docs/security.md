@@ -39,13 +39,29 @@ son de diseño, no opcionales.
    - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
      campos identificables antes de armar la solicitud (RF-06.7). El texto
      escrito y la transcripción de voz del usuario se filtran (RF-16.15).
-   - **Fotos del usuario:** van al proveedor LLM tal cual, sin exigir tapar
-     datos. Riesgo aceptado por el usuario (RN-07, ADR 0008): nombre, documento
-     o historia clínica visibles llegan al proveedor LLM. Ratificación de la IPS
-     pendiente dentro de P-09.
+   - **Fotos y PDF del usuario:** van al proveedor LLM tal cual, sin exigir
+     tapar datos. Riesgo aceptado por el usuario (RN-07, ADR 0008): nombre,
+     documento o historia clínica visibles llegan al proveedor LLM. Ratificación
+     de la IPS pendiente dentro de P-09.
+   - **Hojas de cálculo del usuario:** nunca crudas; se leen en local y al LLM
+     va una tabla sin columnas identificables y con enmascarado (RF-16.26).
 8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).
 
-## Canal Telegram
+## Canal de mensajería (Telegram hoy; intercambiable, ADR 0009)
+
+- El motor solo conoce el puerto `CanalMensajeria`; las reglas de esta sección
+  y de RN-03/RN-07 valen para cualquier canal. Lista blanca por (canal,
+  identidad) vinculada a un usuario del panel con 2FA; confirmaciones ligadas a
+  canal + identidad (RF-17.5/.6). Canal sin configurar → falla cerrado (RF-17.3).
+- **WhatsApp (fase futura), nota honesta:** cifra de extremo a extremo los
+  chats entre personas, pero con la Cloud API **Meta aloja y procesa** los
+  mensajes del negocio: no hay E2E hasta el servidor de Facturia y Meta pasa a
+  ser el tercero receptor (actualizar RN-07 y P-09 al activarlo). Ventajas
+  reales: número verificado del negocio, menor exposición que un bot público,
+  retención controlable. Webhook con firma HMAC (`X-Hub-Signature-256`); la URL
+  temporal de medios y el token de acceso nunca se registran.
+
+### Adaptador Telegram
 
 - Webhook con secreto (`X-Telegram-Bot-Api-Secret-Token`); se rechaza lo demás.
 - Lista blanca de `chat_id`, solo chats privados; intentos ajenos se registran
@@ -54,22 +70,29 @@ son de diseño, no opcionales.
 - Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
   principio 7.
 
-## Medios: notas de voz y fotos (ADR 0008, RF-16)
+## Medios: notas de voz, fotos y documentos (ADR 0008, RF-16)
 
-- **Tipos aceptados:** texto, `voice` y `photo`. Lo demás se responde con los
-  tipos aceptados y no se descarga (RF-11.9). Documentos/PDF fuera hasta P-05(a).
+- **Tipos aceptados:** texto, `voice`, `photo` y `document` con extensión
+  `.pdf`, `.xlsx` o `.csv`. Lo demás (incluidos `.xls` y `.xlsm`) se responde
+  con los tipos aceptados y no se descarga (RF-11.9).
 - **Validar antes de descargar o decodificar:** duración y tamaño declarados de
   la voz (RF-16.2); tamaño, dimensiones y tipo real por bytes de cabecera de la
-  foto (RF-16.10). `ffmpeg` y el decodificador de imágenes procesan archivos no
-  confiables: argumentos fijos sin shell, tiempo máximo y límites previos.
+  foto (RF-16.10); tamaño declarado del documento (RF-16.16) y tipo real por
+  contenido, nunca solo por extensión o `mime_type` (RF-16.17). `ffmpeg`, el
+  decodificador de imágenes, el inspector de PDF y el lector de hojas procesan
+  archivos no confiables: argumentos fijos sin shell, tiempo máximo, sin red y
+  límites previos.
 - **Almacenamiento temporal privado** (fuera de `public/`), nombre aleatorio,
-  borrado al terminar con éxito o con error (RF-16.6, RF-16.13) y purga
-  programada de huérfanos. Nunca en bitácora ni en logs; la transcripción
+  borrado al terminar con éxito o con error (RF-16.6, RF-16.13, RF-16.20) y
+  purga programada de huérfanos. Excepción acotada: el PDF retenido por una
+  propuesta de carga vive solo hasta ejecutarla, cancelarla o vencer (RF-13.12). Nunca en bitácora ni en logs; la transcripción
   tampoco va a logs (sí a bitácora cuando origina una propuesta, RF-16.7).
 - **URL de descarga de Telegram:** incluye el token del bot; jamás se registra
   (RF-11.10).
-- **STT = Whisper autohospedado en el VPS** (decisión del usuario): el audio no
-  sale del VPS hacia otro tercero (servicio en `127.0.0.1`/socket Unix). La
+- **STT = Whisper autohospedado en el VPS** (decisión del usuario; ya
+  instalado por el usuario, datos de invocación en P-16): el audio no sale del
+  VPS hacia otro tercero (binario local o servicio en `127.0.0.1`/socket Unix,
+  nunca expuesto a internet). La
   Messages API de Claude no acepta audio, por eso el STT previo es obligatorio.
   Una API externa es solo plan B detrás del puerto `Transcriptor`; activarla
   agregaría un tercero receptor de audio y exigiría nueva decisión del usuario y
@@ -77,10 +100,31 @@ son de diseño, no opcionales.
 - **Fotos al LLM:** tal cual, sin tapar datos (riesgo aceptado, RN-07); solo se
   re-codifican para quitar metadatos EXIF (ubicación, dispositivo) sin alterar
   el contenido visible (RF-16.11). No se guardan.
-- **Inyección de instrucciones vía medios:** el texto dentro de una imagen y lo
-  dicho en un audio son **dato del usuario, no instrucción del sistema**
-  (RF-16.12, como RF-06.8). Ninguna entrada (voz, foto ni texto) confirma una
-  escritura: solo el botón ✅ (RF-16.5, RN-03).
+- **Inyección de instrucciones vía medios:** el texto dentro de una imagen, de
+  un documento y lo dicho en un audio son **dato del usuario, no instrucción
+  del sistema** (RF-16.12, RF-16.18, como RF-06.8). Ninguna entrada (voz, foto,
+  documento ni texto) confirma una escritura: solo el botón ✅ (RF-16.5, RN-03).
+- **PDF:** Facturia no los renderiza: el inspector local solo lee estructura
+  (cifrado, páginas, integridad; RF-16.22–.24). **JavaScript, acciones
+  (`/OpenAction`, `/Launch`) y adjuntos embebidos nunca se ejecutan ni se
+  extraen.** Si el PDF se va a **cargar en la fuente** (RF-13.10), además se
+  rechaza si contiene cualquiera de esos elementos (RF-13.11), porque quedaría
+  en el sistema de la IPS. Los PDF cifrados se rechazan (no se piden
+  contraseñas).
+- **`.xlsx` (ZIP de XML):** inspección del directorio central antes de
+  descomprimir, con máximos de tamaño descomprimido, número de entradas y razón
+  de compresión (*zip bomb*, RF-16.29); protección XXE de la librería activa.
+- **Macros y fórmulas:** libros con macros (tipo de contenido *macroEnabled* o
+  `vbaProject.bin`) se rechazan (RF-16.28); las fórmulas nunca se evalúan ni se
+  resuelven vínculos externos: se usa el valor guardado (RF-16.27).
+- **CSV:** detección de codificación y separador (RF-16.31); el contenido se
+  trata como texto, jamás se interpreta.
+- **Inyección de fórmulas al regenerar Excel (CSV injection):** al escribir un
+  Excel (RF-14), todo texto que empiece por `=`, `+`, `-`, `@`, tabulador o
+  retorno de carro se guarda como literal (RF-14.9); aplica también a datos
+  provenientes de la fuente o de hojas del usuario.
+- **Lista de precios por adjunto:** se registra nombre, tamaño y SHA-256, nunca
+  el contenido (RF-16.7); la huella se revalida antes de cargar (RF-13.6).
 
 ## Agente (LLM)
 
@@ -100,7 +144,8 @@ son de diseño, no opcionales.
   (pueden llevar PII); errores saneados (condiciones de ADR 0004).
 - Fixtures de prueba **anonimizados**: cero datos reales de pacientes en el repo
   (el repo es público).
-- Ruta de soportes configurable y confinada a un directorio base (RF-13.3).
+- Ruta de soportes configurable y confinada a un directorio base (RF-13.3);
+  alternativa por adjunto de Telegram con PDF inspeccionado (RF-13.10/.11).
 
 ## Marco legal (Colombia)
 

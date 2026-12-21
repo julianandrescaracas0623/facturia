@@ -14,12 +14,15 @@ Aplicación        Actions / agente (tool-calling) / propuestas de escritura (Co
 Dominio           Entidades y reglas puras (soportes por EPS, catálogo de rechazos…)
       │
 Infraestructura   Conector ihcehub, PostgreSQL, Telegram Bot API, proveedor LLM,
-                  transcriptor (Whisper local), generador Excel,
+                  transcriptor (Whisper local), inspector PDF, lector
+                  tabular (PhpSpreadsheet), generador Excel,
                   almacenamiento de soportes y de medios temporales, Renombrador
 ```
 
-Canales (ADR 0005): Telegram es el canal principal; el panel es administrativo.
-Ambos son adaptadores de presentación sobre el mismo motor.
+Canales (ADR 0005, ADR 0009): Telegram es el canal principal hoy; el panel es
+administrativo. Ambos son adaptadores de presentación sobre el mismo motor. El
+canal de mensajería es intercambiable (WhatsApp a futuro) por el puerto
+`CanalMensajeria`.
 
 Regla de dependencia: las capas de arriba conocen a las de abajo, nunca al revés.
 El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
@@ -65,9 +68,13 @@ app/
 │   ├── Escrituras/         # Command + confirmación (RN-03): Proponer* / Ejecutar*
 │   ├── Agente/             # Orquestador, lista cerrada de herramientas,
 │   │                       # puerto ModeloLenguaje, minimizador de datos (RF-06)
-│   ├── Canal/              # Puerto Notificador (mensajes, botones, enlaces)
-│   ├── Medios/             # RF-16 (ADR 0008): puerto Transcriptor,
-│   │                       # TranscripcionFallida, validación de voz/foto
+│   ├── Canal/              # Puerto CanalMensajeria (ADR 0009): MensajeEntrante
+│   │                       # normalizado, enviar texto/archivo/confirmación,
+│   │                       # RespuestaConfirmacion; sin tipos de Telegram/WhatsApp
+│   ├── Medios/             # RF-16 (ADR 0008): puertos Transcriptor,
+│   │                       # InspectorPdf y LectorTabular (tabla acotada),
+│   │                       # TranscripcionFallida, validación de voz/foto/
+│   │                       # documento, filtro de columnas (RF-16.26)
 │   ├── DTO/                # Objetos de transferencia inmutables
 │   └── SistemaFuente/      # Puertos (ADR 0004/0006)
 │       ├── SistemaFuente.php           # extends contratos de LECTURA solamente
@@ -80,14 +87,23 @@ app/
 │   │   ├── Ihcehub/                    # Conector real por automatización web (ADR 0006)
 │   │   │   └── Pantallas/              # Un Page Object por pantalla, valida estructura
 │   │   └── FakeSistemaFuente.php       # En memoria (local/testing)
-│   ├── Telegram/                       # Cliente Bot API (implementa Notificador)
+│   ├── Canal/
+│   │   ├── Telegram/                   # Bot API (implementa CanalMensajeria), hoy
+│   │   ├── WhatsApp/                   # Cloud API de Meta, fase futura (ADR 0009)
+│   │   └── CanalEnMemoria.php          # Doble local/testing (falla cerrado)
 │   ├── Llm/                            # Cliente del proveedor (implementa ModeloLenguaje,
 │   │                                   # incluye bloques de imagen, RF-16.8)
-│   ├── Transcripcion/                  # WhisperLocal (servicio en 127.0.0.1) y
-│   │                                   # FakeTranscriptor (local/testing, falla cerrado)
-│   ├── Medios/                         # Almacén temporal privado + purga, ffmpeg, re-codificación sin EXIF
-│   ├── Excel/                          # Generador .xlsx (librería a decidir en su PR)
-│   ├── Soportes/                       # Lectura confinada de archivos de soporte
+│   ├── Transcripcion/                  # WhisperLocal (servicio ya instalado en el VPS;
+│   │                                   # invocación en P-16) y FakeTranscriptor
+│   │                                   # (local/testing, falla cerrado)
+│   ├── Medios/                         # Almacén temporal privado + purga, ffmpeg,
+│   │                                   # re-codificación sin EXIF, InspectorPdf,
+│   │                                   # LectorTabular PhpSpreadsheet (solo datos,
+│   │                                   # anti zip bomb) y CSV
+│   ├── Excel/                          # Generador .xlsx (librería a decidir en su PR;
+│   │                                   # candidata PhpSpreadsheet), literal anti fórmulas (RF-14.9)
+│   ├── Soportes/                       # Origen del soporte: ruta confinada o adjunto
+│   │                                   # retenido por la propuesta (RF-13.10/.12)
 │   └── Renombrador/
 ├── Http/
 │   ├── Controllers/        # Delgados; incluye el webhook de Telegram
@@ -116,13 +132,26 @@ tests/                      # Pest: cada regla de negocio y cada Action con su p
   *proponen*; la ejecución la dispara la confirmación humana (ADR 0006).
 - **Page Object:** una clase por pantalla de ihcehub que navega, extrae y valida
   la estructura (falla cerrado si la pantalla cambió, RF-00.8).
-- **Adapter (canales):** Telegram y panel implementan la presentación sobre el
-  mismo motor (puerto `Notificador`).
+- **Adapter (canales):** el motor solo conoce el puerto `CanalMensajeria`
+  (ADR 0009). Telegram es el adaptador actual; WhatsApp (Cloud API) se agrega
+  como otro adaptador y se elige con `config('canal.mensajeria')`, sin tocar
+  agente, confirmaciones, bitácora ni medios. Lista blanca por (canal,
+  identidad) vinculada al usuario del panel; confirmaciones con identificador
+  opaco, un solo uso, ligadas a canal + identidad. El panel es otro adaptador
+  de presentación sobre el mismo motor.
 - **Adapter (STT):** el puerto `Transcriptor` aísla al agente del proveedor de
   voz; Whisper local por defecto, un STT externo se cambia por configuración
   sin tocar el agente (ADR 0008). Flujo de una nota de voz: webhook → *job* →
   validar metadatos → descargar a temporal → `ffmpeg` → `Transcriptor` →
   borrar audio → agente como si fuera texto.
+- **Adapter (documentos):** `InspectorPdf` (estructura: cifrado, páginas,
+  contenido activo; nunca renderiza) y `LectorTabular` (hoja → tabla de texto
+  acotada) aíslan a la aplicación de las librerías concretas. Flujo de un
+  documento: webhook → *job* → validar extensión y tamaño declarado → descargar
+  a temporal → tipo real por contenido → PDF: `InspectorPdf` → bloque
+  `document` al LLM · hoja: chequeo ZIP/macros → `LectorTabular` → filtro de
+  columnas y enmascarado → tabla al LLM → borrar (o retener si nace una
+  propuesta de carga, RF-13.12).
 
 ## 5. Nota sobre Blade vs React
 

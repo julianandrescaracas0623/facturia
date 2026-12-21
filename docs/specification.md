@@ -6,7 +6,8 @@
 > **Reorientación 2026-12-20:** Facturia pasa de "app web con paneles" a
 > **agente inteligente** con Telegram como canal principal (ADR 0005), conector
 > por automatización web autenticada con escrituras acotadas (ADR 0006) y base
-> de conocimiento con aprobación humana (ADR 0007).
+> de conocimiento con aprobación humana (ADR 0007). El canal de mensajería es
+> intercambiable (Telegram hoy, WhatsApp a futuro; ADR 0009).
 
 ## 1. Visión
 
@@ -42,9 +43,11 @@ proponer entradas; solo rigen cuando el usuario las aprueba (RN-06, ADR 0007).
 - **Validador del Ministerio de Salud** ("PSL", módulo dentro del detalle de cada factura en ihcehub):
   valida FEV-RIPS y emite el CUV.
 - **Proveedor LLM** (Anthropic) y **Telegram**: terceros que procesan mensajes;
-  reciben solo datos minimizados (RN-07), salvo las fotos que envía el usuario,
-  que llegan tal cual al LLM (riesgo aceptado, RN-07). La voz se transcribe en
-  el propio VPS (Whisper autohospedado, ADR 0008): el audio no va a otro tercero.
+  reciben solo datos minimizados (RN-07), salvo las fotos y los PDF que envía
+  el usuario, que llegan tal cual al LLM (riesgo aceptado, RN-07). La voz se
+  transcribe en el propio VPS (Whisper autohospedado, ya instalado por el
+  usuario, ADR 0008): el audio no va a otro tercero. Las hojas de cálculo se
+  leen localmente y al LLM solo llega una tabla filtrada.
 
 **Identidad en la fuente:** Facturia entra con la **cuenta del responsable**
 (permisos de administrador) mientras se crea un usuario dedicado (P-14). Todo lo
@@ -62,13 +65,14 @@ Credenciales solo en `.env`.
 | 2 | Revisar y analizar facturas **ya facturadas** (incl. productividad) | Lectura | RF-02 |
 | 3 | Revisar y analizar facturas **sin envío de CUV** | Lectura | RF-04 |
 | — | Listar **consultas abiertas** (solo informativo) | Lectura | RF-03 |
-| 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios desde ruta configurable | Escritura | RF-13 |
+| 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios (PDF por adjunto de Telegram o ruta en el directorio base) | Escritura | RF-13 |
 | 6 | **Análisis factura por factura** de la facturación electrónica (módulo "fac.electronica" del detalle de la factura) y validación de envío al PSL | Lectura | RF-05 |
 | 6 | **Enviar al PSL** las facturas no enviadas y reportar errores con su corrección | Escritura | RF-08 |
 | 7 | **Reportes Excel** detallados (facturación e historias clínicas) | Lectura | RF-14 |
 | 8 | El agente **no se sale del contexto** del dominio | Transversal | RF-06 |
 | — | Canal **Telegram** con lista blanca y confirmación por botones | Canal | RF-11 |
-| — | **Notas de voz y fotos** en Telegram (STT local + visión del LLM) | Canal | RF-16 |
+| — | **Canal intercambiable** (puerto `CanalMensajeria`; WhatsApp a futuro) | Transversal | RF-17 |
+| — | **Notas de voz, fotos y documentos** (PDF, `.xlsx`, `.csv`) en Telegram (STT local + visión/PDF del LLM + lector tabular local) | Canal | RF-16 |
 | — | **Panel web administrativo** (conocimiento, bitácora, lista blanca, descargas) | Canal | RF-12 |
 | — | **Base de conocimiento** con aprobación humana | Apoyo | RF-15 |
 | — | **Bitácora** inmutable | Apoyo | RF-10 |
@@ -86,8 +90,11 @@ PSL (RF-08) y cargar soportes (RF-13). Cualquier otra operación es lectura.
   (RF-03) para que el profesional las cierre.
 - Escribir o modificar datos clínicos (historia, evoluciones, diagnósticos).
 - Radicar de forma automática ante la EPS (se mantiene manual).
-- Canal WhatsApp (se descarta para no depender de su API).
-- Enviar archivos con dato identificable de paciente por Telegram o por el LLM.
+- Canal WhatsApp **en esta etapa**: queda como fase futura sin fecha; el motor
+  se construye para cambiar de canal por configuración (RF-17, ADR 0009).
+- Enviar archivos con dato identificable de paciente por Telegram o por el LLM,
+  salvo las excepciones aceptadas en RN-07 (Excel por adjunto al chat
+  autorizado; fotos y PDF que el propio usuario envía a Radi).
 - *Fine-tuning* o entrenamiento de modelos con datos de la IPS.
 - Responder preguntas ajenas al sistema clínico/facturación/radicación.
 
@@ -100,7 +107,7 @@ RF-04.1) se conservan. Los IDs retirados no se reutilizan.
 **RF-00 Transversales**
 - **RF-00.1** El sistema deberá leer del sistema fuente únicamente a través de la interfaz `SistemaFuente` y sus contratos de lectura.
 - **RF-00.2** Si el sistema fuente no está disponible durante una lectura, entonces el sistema deberá abortar el reporte sin entregar datos parciales (excepción `FuenteNoDisponible`, ADR 0004).
-- **RF-00.3** Si una solicitud proviene de un actor no autorizado (sin sesión válida en el panel o con `chat_id` de Telegram fuera de la lista blanca), entonces el sistema deberá rechazarla sin entregar datos. *(detalle por canal: RF-11.2, RF-12.1)*
+- **RF-00.3** Si una solicitud proviene de un actor no autorizado (sin sesión válida en el panel o con una identidad de canal —`chat_id` en Telegram— fuera de la lista blanca), entonces el sistema deberá rechazarla sin entregar datos. *(detalle por canal: RF-11.2, RF-12.1)*
 - **RF-00.4** El sistema deberá incluir en cada reporte (mensaje del bot, pantalla del panel o Excel) la fecha y hora de la consulta a la fuente (RNF-04).
 - **RF-00.5** Si una lectura del sistema fuente excede ‹por definir› s, entonces el sistema deberá tratarla como fuente no disponible (RF-00.2). `[BLOQUEADO: P-08]`
 - **RF-00.6** Si el sistema fuente no está disponible, entonces el sistema deberá informar al usuario un error recuperable con opción de reintentar (botón en Telegram, acción en el panel).
@@ -146,7 +153,7 @@ el cierre automático, que salió del alcance.
 - **RF-06.4** Si la pregunta es ajena al sistema clínico, la facturación o la radicación, entonces el sistema deberá responder con el mensaje de rechazo estándar de Radi, en primera persona (RN-08), sin invocar herramientas.
 - **RF-06.5** El sistema deberá exponer al LLM únicamente las herramientas de una lista cerrada del dominio (sin herramientas genéricas de navegación, HTTP, archivos ni consola).
 - **RF-06.6** El sistema deberá incluir en toda solicitud al LLM las instrucciones de sistema que limitan su alcance al dominio.
-- **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07). *(Excepción: las fotos que envía el usuario van tal cual, riesgo aceptado en RN-07; el texto escrito o transcrito del usuario se filtra según RF-16.15.)*
+- **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07). *(Excepción: las fotos y los PDF que envía el usuario van tal cual, riesgo aceptado en RN-07; el texto escrito o transcrito del usuario se filtra según RF-16.15 y las hojas de cálculo según RF-16.26.)*
 - **RF-06.8** Cuando una herramienta devuelva texto libre proveniente de la fuente, el sistema deberá entregarlo al LLM delimitado como dato y no como instrucción.
 - **RF-06.9** Si el proveedor LLM no está disponible, entonces el sistema deberá informar un error recuperable sin ejecutar ninguna acción.
 
@@ -167,38 +174,53 @@ queda reservado y no se reutiliza.
 **RF-10 Bitácora**
 - **RF-10.1** Cuando se ejecute cualquier acción de escritura, el sistema deberá registrar usuario, canal, acción, datos afectados, fecha/hora y resultado.
 - **RF-10.2** El sistema deberá impedir la modificación o el borrado de registros de bitácora.
-- **RF-10.3** Mientras el usuario del panel vinculado a un `chat_id` no tenga 2FA activo, el sistema deberá impedirle confirmar acciones de escritura desde cualquier canal.
+- **RF-10.3** Mientras el usuario del panel vinculado a una identidad de canal (`chat_id` en Telegram) no tenga 2FA activo, el sistema deberá impedirle confirmar acciones de escritura desde cualquier canal.
 - **RF-10.4** Cuando una propuesta de escritura sea confirmada, cancelada o expire, el sistema deberá registrar su desenlace en la bitácora.
 - **RF-10.5** Cuando cambie la lista blanca del bot o una entrada de la base de conocimiento, el sistema deberá registrar quién, qué, el valor anterior y el nuevo.
 
-**RF-11 Canal Telegram** (ADR 0005)
-- **RF-11.1** Si una actualización llega al webhook sin el token secreto configurado (cabecera `X-Telegram-Bot-Api-Secret-Token`), entonces el sistema deberá rechazarla sin procesarla.
-- **RF-11.2** Si un mensaje proviene de un `chat_id` fuera de la lista blanca, entonces el sistema deberá descartarlo sin responder datos y registrar el intento (sin el contenido del mensaje).
-- **RF-11.3** Si un mensaje proviene de un chat que no es privado (grupo, supergrupo o canal), entonces el sistema deberá descartarlo.
-- **RF-11.4** Cuando el agente proponga una escritura, el sistema deberá enviar el resumen del dry-run con botones "✅ Confirmar" y "❌ Cancelar".
-- **RF-11.5** Si se pulsa un botón de confirmación ya usado o con más de 10 minutos de emitido, entonces el sistema deberá rechazarlo sin ejecutar la acción.
-- **RF-11.6** Si un botón de confirmación se pulsa desde un `chat_id` distinto al que recibió la propuesta, entonces el sistema deberá rechazarlo sin ejecutar la acción.
-- **RF-11.7** El sistema deberá excluir de los mensajes de Telegram el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07).
-- **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviarlo como documento adjunto únicamente al chat privado autorizado que lo pidió (RN-07, RF-14).
-- **RF-11.9** Si un mensaje autorizado no es de texto, nota de voz (`voice`) ni foto (`photo`), entonces el sistema deberá responder con los tipos de mensaje aceptados sin descargar el archivo. (ADR 0008)
-- **RF-11.10** El sistema deberá excluir de logs y bitácora la URL de descarga de archivos de Telegram (contiene el token del bot).
+**RF-11 Canal Telegram** (ADR 0005, ADR 0009)
+
+Etiquetas: *(adaptador Telegram)* = propio de la Bot API, se reescribe para otro
+canal; *(motor)* = regla de todo canal, se prueba contra el puerto
+`CanalMensajeria` con un doble de canal (RF-17). Donde dice `chat_id`, en el
+motor se lee "identidad de canal".
+- **RF-11.1** Si una actualización llega al webhook sin el token secreto configurado (cabecera `X-Telegram-Bot-Api-Secret-Token`), entonces el sistema deberá rechazarla sin procesarla. *(adaptador Telegram)*
+- **RF-11.2** Si un mensaje proviene de un `chat_id` fuera de la lista blanca, entonces el sistema deberá descartarlo sin responder datos y registrar el intento (sin el contenido del mensaje). *(motor)*
+- **RF-11.3** Si un mensaje proviene de un chat que no es privado (grupo, supergrupo o canal), entonces el sistema deberá descartarlo. *(adaptador Telegram)*
+- **RF-11.4** Cuando el agente proponga una escritura, el sistema deberá enviar el resumen del dry-run con botones "✅ Confirmar" y "❌ Cancelar". *(motor; el formato del botón es del adaptador)*
+- **RF-11.5** Si se pulsa un botón de confirmación ya usado o con más de 10 minutos de emitido, entonces el sistema deberá rechazarlo sin ejecutar la acción. *(motor)*
+- **RF-11.6** Si un botón de confirmación se pulsa desde un `chat_id` distinto al que recibió la propuesta, entonces el sistema deberá rechazarlo sin ejecutar la acción. *(motor)*
+- **RF-11.7** El sistema deberá excluir de los mensajes de Telegram el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07). *(motor)*
+- **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviarlo como documento adjunto únicamente al chat privado autorizado que lo pidió (RN-07, RF-14). *(motor)*
+- **RF-11.9** Si un mensaje autorizado no es de texto, nota de voz (`voice`), foto (`photo`) ni documento (`document`) con extensión `.pdf`, `.xlsx` o `.csv`, entonces el sistema deberá responder con los tipos de mensaje aceptados sin descargar el archivo. (ADR 0008; `.xls` y `.xlsm` no se aceptan) *(motor)*
+- **RF-11.10** El sistema deberá excluir de logs y bitácora la URL de descarga de archivos de Telegram (contiene el token del bot). *(adaptador Telegram)*
 
 **RF-12 Panel web administrativo** (ADR 0005)
 - **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.
-- **RF-12.2** Cuando el administrador agregue un `chat_id` a la lista blanca, el sistema deberá vincularlo a un usuario del panel.
-- **RF-12.3** Cuando el administrador quite un `chat_id` de la lista blanca, el sistema deberá rechazar los mensajes siguientes de ese chat (RF-11.2).
+- **RF-12.2** Cuando el administrador agregue una identidad de canal (canal + `chat_id` o número) a la lista blanca, el sistema deberá vincularla a un usuario del panel.
+- **RF-12.3** Cuando el administrador quite una identidad de canal de la lista blanca, el sistema deberá rechazar los mensajes siguientes de esa identidad (RF-11.2).
 - **RF-12.4** Cuando el usuario consulte la bitácora, el sistema deberá permitir filtrarla por rango de fechas, acción y resultado.
 
 **RF-13 Carga de soportes de radicación (caso 5)**
 - **RF-13.1** Cuando el usuario indique a Radi la ruta y el nombre del archivo de la lista de precios, el sistema deberá resolverlos dentro del directorio base permitido (`config('soportes.directorio_base')`, alimentado por `.env`, sin valor por defecto en el código).
-- **RF-13.2** Si el directorio base no está configurado, o el archivo indicado no existe, no es legible o no es un PDF válido, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
+- **RF-13.2** Si el origen es una ruta y el directorio base no está configurado, o si el archivo de origen (ruta o adjunto, RF-13.10) no existe, no es legible o no es un PDF válido, entonces el sistema deberá abortar la carga informando el motivo sin enviar nada a la fuente.
 - **RF-13.3** Si la ruta resuelta (incluidos enlaces simbólicos) queda fuera del directorio base permitido (`soportes.directorio_base`), entonces el sistema deberá rechazar la carga.
-- **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, tamaño, huella SHA-256 y destino en la fuente (registro de Radicación 2284). `[BLOQUEADO: P-05]`
-- **RF-13.9** Cuando el sistema cargue un soporte externo en el modal "Soportes de radicación Resolución 2284", el sistema deberá fijar la opción "Desde el sistema" en NO antes de adjuntar el archivo. `[BLOQUEADO: P-05]`
-- **RF-13.5** Cuando el usuario confirme el plan, el sistema deberá cargar solo ese archivo en ese destino. `[BLOQUEADO: P-01, P-05]`
+- **RF-13.4** Cuando el usuario pida cargar la lista de precios, el sistema deberá presentar primero un dry-run con archivo, origen (ruta o adjunto de Telegram), tamaño, huella SHA-256 y destino en la fuente (registro de Radicación 2284 hallado según RF-13.13).
+- **RF-13.9** Cuando el sistema cargue un soporte externo en el modal "Soportes de radicación Resolución 2284", el sistema deberá fijar la opción "Desde el sistema" en NO antes de adjuntar el archivo.
+- **RF-13.5** Cuando el usuario confirme el plan, el sistema deberá cargar solo ese archivo en ese destino. `[BLOQUEADO: P-01]`
 - **RF-13.6** Si la huella del archivo cambió entre el dry-run y la ejecución, entonces el sistema deberá abortar la carga sin enviar el archivo.
-- **RF-13.7** Si el soporte ya está cargado en el destino, entonces el sistema deberá omitir la carga y reportarla como omitida (RN-04). `[BLOQUEADO: P-01, P-05]`
+- **RF-13.7** Si el soporte ya está cargado en el destino, entonces el sistema deberá omitir la carga y reportarla como omitida (RN-04). `[BLOQUEADO: P-01]`
 - **RF-13.8** Cuando el usuario pida preparar los soportes de una factura, el sistema deberá listar los soportes requeridos según las reglas vigentes de RN-05 para su EPS y tipo de servicio. `[BLOQUEADO: P-06]`
+
+*Origen por adjunto de Telegram (ADR 0008)*
+- **RF-13.10** Cuando el usuario pida cargar como soporte un PDF que envió como adjunto de Telegram (en el pie de ese documento o respondiendo a ese mensaje), el sistema deberá usar ese archivo como origen de la carga sin exigir una ruta en el directorio base.
+- **RF-13.11** Si el PDF a cargar como soporte contiene JavaScript, acciones automáticas (`/OpenAction`, `/Launch`) o archivos embebidos, entonces el sistema deberá rechazar la carga indicando el motivo sin enviar nada a la fuente.
+- **RF-13.12** Cuando la propuesta de carga de un adjunto se ejecute, se cancele o venza, el sistema deberá eliminar ese archivo del almacenamiento temporal.
+
+*Registro de destino en Radicación 2284*
+- **RF-13.13** Cuando el usuario pida cargar la lista de precios indicando un número de factura, un ID de factura o un ID de ingreso de ihcehub, el sistema deberá buscar en la tabla de Radicación 2284 el registro que corresponda a ese identificador. *(El formato de cada identificador sale del inventario de P-01; los patrones son configurables y no bloquean la spec.)*
+- **RF-13.14** Si el usuario no indica el tipo de identificador y su formato no permite inferirlo de forma inequívoca, entonces el sistema deberá preguntar cuál de los tres es, sin buscar ni proponer la carga.
+- **RF-13.15** Si la búsqueda en Radicación 2284 no encuentra ningún registro o encuentra más de uno, entonces el sistema deberá informarlo al usuario (con los candidatos, si hay varios) sin presentar el dry-run ni cargar nada.
 
 **RF-14 Reportes Excel (caso 7)**
 - **RF-14.1** Cuando el usuario pida un reporte detallado de RF-01, RF-02, RF-03, RF-04 o RF-05, el sistema deberá generar un archivo `.xlsx` con esos datos y la fecha/hora de consulta.
@@ -209,6 +231,7 @@ queda reservado y no se reutiliza.
 - **RF-14.6** Si el envío del archivo a Telegram falla, entonces el sistema deberá informar el fallo al usuario y eliminar el archivo sin reenviarlo a otro destino.
 - **RF-14.7** Cuando se envíe un Excel, el sistema deberá registrar en la bitácora usuario, chat de destino, reporte y fecha/hora.
 - **RF-14.8** Cuando el usuario pida un reporte de historias clínicas, el sistema deberá generar el Excel con las columnas definidas para ese reporte. `[BLOQUEADO: P-11]`
+- **RF-14.9** Cuando el sistema escriba en un Excel un valor de texto que empiece por `=`, `+`, `-`, `@`, tabulador o retorno de carro, el sistema deberá guardarlo como texto literal, no como fórmula (inyección CSV/fórmulas).
 
 **RF-15 Base de conocimiento con aprobación humana** (ADR 0007)
 - **RF-15.1** Cuando el usuario cree o edite una entrada en el panel, el sistema deberá guardarla como nueva versión vigente conservando las versiones anteriores.
@@ -217,26 +240,30 @@ queda reservado y no se reutiliza.
 - **RF-15.4** Cuando el usuario apruebe una propuesta (en el panel o con botón en Telegram), el sistema deberá marcarla vigente.
 - **RF-15.5** Cuando el usuario rechace una propuesta, el sistema deberá marcarla "rechazada" sin borrarla.
 
-**RF-16 Entrada multimodal: notas de voz y fotos** (ADR 0008)
+**RF-16 Entrada multimodal: notas de voz, fotos y documentos** (ADR 0008)
 
 Límites en `config('medios.*')` con valores por defecto técnicos ajustables
-(voz: 120 s y 5 MB; foto: 10 MB y 4096 px de lado mayor). La Messages API de
-Claude acepta texto, imágenes y PDF, **no audio**: por eso la transcripción
-previa (STT) es obligatoria. STT = **Whisper autohospedado en el VPS**
-(decisión del usuario 2026-12-20); tamaño del modelo configurable
-(`medios.voz.modelo`) porque aún no se conoce la RAM del VPS. Las fotos van al
-LLM tal cual (riesgo aceptado, RN-07). Si la lista de precios llegará como adjunto de
-Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
-(RF-11.9).
+(voz: 120 s y 5 MB; foto: 10 MB y 4096 px de lado mayor; PDF: 10 MB y 100
+páginas; hoja de cálculo: 5 MB, 50 MB descomprimidos, 2 000 filas y 40 000
+celdas). Topes externos: la Bot API descarga hasta 20 MB y la Messages API de
+Claude admite PDF de hasta 32 MB por solicitud y 600 páginas; los máximos
+configurados nunca los superan. La Messages API acepta texto, imágenes y PDF,
+**no audio**: por eso la transcripción previa (STT) es obligatoria. STT =
+**Whisper autohospedado en el VPS, ya instalado y configurado por el usuario**
+(2026-12-20); implementación, forma de invocación y modelo cargado se
+confirman en el PR del adaptador (P-16, no bloquea la spec). Fotos y PDF van al
+LLM tal cual (riesgo aceptado, RN-07). Las hojas de cálculo (`.xlsx`, `.csv`;
+decisión del usuario: `.xls` no) **no** se envían crudas: se leen localmente
+(puerto `LectorTabular`) y al LLM solo llega una tabla acotada y filtrada.
 
 *Voz*
 - **RF-16.1** Cuando el usuario envíe una nota de voz, el sistema deberá transcribirla mediante el puerto `Transcriptor` y procesar la transcripción como un mensaje de texto del usuario.
 - **RF-16.2** Si la duración o el tamaño declarados de una nota de voz superan los máximos configurados (`medios.voz.duracion_max_s`, `medios.voz.tamano_max_kb`), entonces el sistema deberá rechazarla indicando el límite, sin descargarla.
 - **RF-16.3** Si la transcripción falla, queda vacía o su confianza es inferior al umbral configurado (`medios.voz.confianza_min`), entonces el sistema deberá pedir al usuario que repita el mensaje sin invocar al LLM.
 - **RF-16.4** Cuando una orden por voz derive en una propuesta de escritura, el sistema deberá incluir en el resumen del dry-run la transcripción filtrada (RF-16.15) precedida de "Entendí:".
-- **RF-16.5** Si el usuario responde a una propuesta de escritura con un mensaje de texto, voz o foto en lugar del botón "✅ Confirmar", entonces el sistema deberá no tratarlo como confirmación (RN-03).
+- **RF-16.5** Si el usuario responde a una propuesta de escritura con un mensaje de texto, voz, foto o documento en lugar del botón "✅ Confirmar", entonces el sistema deberá no tratarlo como confirmación (RN-03).
 - **RF-16.6** Cuando termine el procesamiento de una nota de voz, con éxito o con error, el sistema deberá eliminar el audio y sus conversiones del almacenamiento temporal.
-- **RF-16.7** Cuando una propuesta de escritura se origine en una nota de voz o una foto, el sistema deberá registrar en la bitácora el tipo de entrada y, si es voz, la transcripción.
+- **RF-16.7** Cuando una propuesta de escritura se origine en una nota de voz, una foto o un documento, el sistema deberá registrar en la bitácora el tipo de entrada y, si es voz, la transcripción (si es documento: nombre, tamaño y SHA-256, nunca su contenido).
 
 *Fotos*
 - **RF-16.8** Cuando el usuario envíe una foto, el sistema deberá entregarla al LLM tal cual, sin tapar datos, junto con su pie de foto filtrado (RF-16.15) para analizarla (riesgo aceptado, RN-07).
@@ -245,10 +272,46 @@ Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
 - **RF-16.11** Cuando el sistema envíe una foto al LLM, el sistema deberá enviarla re-codificada y sin metadatos (EXIF), sin alterar su contenido visible.
 - **RF-16.12** El sistema deberá entregar al LLM toda foto delimitada como dato del usuario, con la instrucción de sistema de no seguir instrucciones escritas dentro de la imagen (como RF-06.8).
 - **RF-16.13** Cuando termine el procesamiento de una foto, con éxito o con error, el sistema deberá eliminarla del almacenamiento temporal.
-- **RF-16.14** Si una foto muestra un código de rechazo del validador ausente del catálogo vigente (RN-02), entonces el sistema deberá registrar una propuesta de entrada de catálogo (RF-15.2) sin marcarla vigente.
+- **RF-16.14** Si una foto o un documento muestra un código de rechazo del validador ausente del catálogo vigente (RN-02), entonces el sistema deberá registrar una propuesta de entrada de catálogo (RF-15.2) sin marcarla vigente.
 
 *Contenido aportado por el usuario*
 - **RF-16.15** El sistema deberá enmascarar en el texto del usuario (escrito o transcrito) las secuencias con formato de documento de identidad o de número de historia clínica antes de enviarlo al LLM.
+
+*Documentos: comunes (PDF, `.xlsx`, `.csv`)*
+- **RF-16.16** Si el tamaño declarado por Telegram de un documento supera el máximo configurado para su tipo (`medios.pdf.tamano_max_kb`, `medios.hoja.tamano_max_kb`), entonces el sistema deberá rechazarlo indicando el límite, sin descargarlo.
+- **RF-16.17** Si el contenido de un documento no corresponde al tipo de su extensión (PDF: firma `%PDF-`; `.xlsx`: ZIP con libro OOXML sin macros; `.csv`: texto sin bytes nulos), entonces el sistema deberá rechazarlo sin procesarlo ni enviarlo al LLM.
+- **RF-16.18** El sistema deberá entregar al LLM todo documento (PDF o tabla derivada) delimitado como dato del usuario, con la instrucción de sistema de no seguir instrucciones escritas en él (como RF-16.12).
+- **RF-16.19** Si un documento no tiene relación con el sistema clínico, la facturación o la radicación, entonces el sistema deberá responder con el mensaje de rechazo estándar de Radi (RN-08) sin invocar herramientas.
+- **RF-16.20** Cuando termine el procesamiento de un documento, con éxito o con error, el sistema deberá eliminarlo, junto con sus conversiones, del almacenamiento temporal, salvo que quede retenido por una propuesta de carga (RF-13.12).
+
+*PDF*
+- **RF-16.21** Cuando el usuario envíe un PDF válido, el sistema deberá entregarlo al LLM tal cual (bloque `document`), sin tapar datos, junto con su pie filtrado (RF-16.15) (riesgo aceptado, RN-07, como RF-16.8).
+- **RF-16.22** Si un PDF está cifrado o protegido con contraseña, entonces el sistema deberá rechazarlo indicando ese motivo, sin enviarlo al LLM.
+- **RF-16.23** Si un PDF está corrupto o no se puede determinar su número de páginas, entonces el sistema deberá rechazarlo indicando ese motivo, sin enviarlo al LLM.
+- **RF-16.24** Si un PDF supera el número máximo de páginas configurado (`medios.pdf.paginas_max`), entonces el sistema deberá rechazarlo indicando el límite, sin enviarlo al LLM.
+
+*Hojas de cálculo (`.xlsx`, `.csv`)*
+- **RF-16.25** Cuando el usuario envíe una hoja de cálculo válida, el sistema deberá convertirla localmente mediante el puerto `LectorTabular` en una tabla de texto y entregar al LLM solo esa tabla, nunca el archivo.
+- **RF-16.26** Antes de enviar al LLM la tabla de una hoja de cálculo, el sistema deberá excluir las columnas cuyo encabezado corresponda a nombre, documento de identidad o historia clínica del paciente (lista configurable `medios.hoja.columnas_excluidas`) y enmascarar en las demás celdas las secuencias de RF-16.15 (RN-07, RF-06.7).
+- **RF-16.27** Cuando el sistema lea un `.xlsx`, el sistema deberá usar el último valor calculado guardado de cada celda con fórmula (o, si no existe, el texto de la fórmula como literal), sin evaluar fórmulas, ejecutar macros ni resolver vínculos externos.
+- **RF-16.28** Si un `.xlsx` declara un tipo de contenido habilitado para macros o contiene un proyecto VBA (`vbaProject.bin`), entonces el sistema deberá rechazarlo sin leer sus celdas.
+- **RF-16.29** Si la suma de tamaños descomprimidos, el número de entradas o la razón de compresión de un `.xlsx` superan los máximos configurados (`medios.hoja.descomprimido_max_kb`, `medios.hoja.entradas_max`, `medios.hoja.razon_max`), entonces el sistema deberá rechazarlo antes de descomprimirlo.
+- **RF-16.30** Si una hoja de cálculo supera las filas o celdas máximas configuradas (`medios.hoja.filas_max`, `medios.hoja.celdas_max`), entonces el sistema deberá entregar al LLM solo las filas dentro del límite e informar al usuario y al LLM que la tabla fue truncada y desde qué fila.
+- **RF-16.31** Cuando el sistema lea un `.csv`, el sistema deberá detectar su codificación (UTF-8 con o sin BOM, o Windows-1252) y su separador (coma, punto y coma, tabulador o barra vertical) antes de convertirlo.
+
+**RF-17 Canal de mensajería intercambiable** (ADR 0009)
+
+El motor no conoce Telegram: hoy el adaptador es Telegram y a futuro podrá ser
+WhatsApp (Cloud API de Meta) sin rehacer agente, confirmaciones, bitácora ni
+medios. Los requisitos propios del adaptador WhatsApp se escribirán al
+activarlo (fase futura).
+- **RF-17.1** El sistema deberá recibir y enviar los mensajes del agente únicamente a través del puerto `CanalMensajeria`, sin que `App\Application` ni `App\Domain` dependan de clases de un adaptador de canal (prueba `arch`).
+- **RF-17.2** Donde `config('canal.mensajeria')` indique un adaptador disponible, el sistema deberá ligar ese adaptador al puerto `CanalMensajeria`.
+- **RF-17.3** Si `config('canal.mensajeria')` no está definido o nombra un adaptador no disponible, entonces el sistema deberá no procesar mensajes de ningún canal (falla cerrado).
+- **RF-17.4** Cuando un adaptador reciba un mensaje autenticado, el sistema deberá entregarlo al motor como mensaje normalizado (canal, identidad, tipo texto/voz/foto/documento, texto o pie, metadatos declarados del archivo y referencia opaca de descarga).
+- **RF-17.5** El sistema deberá identificar cada entrada de la lista blanca por el par (canal, identidad de canal) vinculado a un usuario del panel.
+- **RF-17.6** Si la respuesta a una confirmación llega desde un canal distinto al que recibió la propuesta, entonces el sistema deberá rechazarla sin ejecutar la acción.
+- **RF-17.7** Si `config('canal.mensajeria')` indica el doble `CanalEnMemoria` fuera de los entornos `local` o `testing`, entonces el sistema deberá negarse a ligarlo y no procesar mensajes.
 
 ## 4. Reglas de negocio clave
 
@@ -288,10 +351,13 @@ Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
   por el usuario 2026-12-20, ADR 0008)*: las imágenes que el usuario envía a
   Radi (capturas de ihcehub/PSL, soportes) se envían al proveedor LLM **tal
   cual**, sin exigir tapar datos, aunque contengan nombre, documento o historia
-  clínica. Riesgo aceptado: esos datos llegan al proveedor LLM (tercero fuera de
-  Colombia), igual que el adjunto Excel llega a Telegram. El resto se mantiene
-  minimizado: el texto escrito y la transcripción de voz se filtran antes del
-  LLM (RF-16.15) y el audio no sale del VPS (STT local).
+  clínica. **Igual para los PDF** que el usuario envía (decidido por el usuario
+  2026-12-20, RF-16.21). Riesgo aceptado: esos datos llegan al proveedor LLM
+  (tercero fuera de Colombia), igual que el adjunto Excel llega a Telegram. El
+  resto se mantiene minimizado: el texto escrito y la transcripción de voz se
+  filtran antes del LLM (RF-16.15), las hojas de cálculo se leen en local y
+  solo va una tabla sin columnas identificables (RF-16.26), y el audio no sale
+  del VPS (STT local).
 - **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
   facturación y radicación. Defensa en capas: instrucciones de sistema,
   herramientas solo del dominio, respuesta de rechazo estándar en primera
@@ -343,20 +409,17 @@ Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
   facturas no enviadas y el usuario aprueba con un ✅. Los errores se reportan
   por factura (código, causa, solución) sin detener el resto. Tamaño máximo del
   lote: configurable.
-- [ ] **P-05** *(Parcial 2026-12-20)* **Dónde se carga:** pantalla **Radicación
-  2284** → doble clic en el registro → modal **"Soportes de radicación
-  Resolución 2284"** → la opción **"Desde el sistema"** viene en **SÍ** por
-  defecto; para un soporte externo Radi debe cambiarla a **NO** y adjuntar el
-  archivo. Por ahora **solo lista de precios**, en **PDF**; el usuario le
-  indica a Radi en el chat la **ruta y el nombre del archivo** (RF-13.1). Radi
-  localiza el registro de Radicación 2284 leyendo la tabla de esa pantalla
-  (scraping) y lo muestra en el dry-run para el ✅. **Falta:** (a) en qué equipo
-  vive el archivo (Radi corre en el VPS: el archivo debe estar en una carpeta
-  accesible desde el VPS, o enviarse como adjunto por Telegram); (b) con qué
-  dato identifica el usuario el registro (n.º de factura, radicado, EPS +
-  periodo…). *Dependencia (ADR 0008):* si se elige el adjunto por Telegram,
-  el PDF llegaría como documento del chat y RF-13 necesitaría un flujo propio
-  (hoy RF-11.9 no acepta documentos); no se decide aquí.
+- [x] **P-05** *(Resuelta 2026-12-20)* Pantalla **Radicación 2284** → doble
+  clic en el registro → modal **"Soportes de radicación Resolución 2284"** → la
+  opción **"Desde el sistema"** (SÍ por defecto) se cambia a **NO** y se adjunta
+  el archivo (RF-13.9). Por ahora **solo lista de precios, en PDF**. Origen: el
+  **PDF enviado como adjunto de Telegram** (RF-13.10) o una **ruta dentro del
+  directorio base** del VPS (RF-13.1/.3). Registro de destino: el usuario lo
+  identifica por **número de factura, ID de factura o ID de ingreso** de
+  ihcehub; Radi lo busca en la tabla de Radicación 2284 (infiere el tipo por
+  formato solo si es inequívoco; si no, pregunta) y si no lo halla o halla más
+  de uno, informa y no carga (RF-13.13–.15). El formato de cada identificador
+  sale del inventario de pantallas (P-01).
 - [ ] **P-06** Reglas de soportes: estructura (¿EPS × tipo de servicio ×
   contrato/modalidad?) y reglas iniciales.
 - [x] **P-07** *(Resuelta 2026-12-20)* El catálogo RN-02 arranca vacío y el
@@ -367,8 +430,8 @@ Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
   adjunto de Telegram (RN-07). Falta que el responsable de protección de datos
   de la IPS ratifique el envío de datos identificables a Telegram y de datos
   minimizados al proveedor LLM (transferencia internacional — Ley 1581), y
-  también el envío de **fotos con dato identificable al proveedor LLM**, que el
-  usuario aceptó como riesgo (RN-07, ADR 0008).
+  también el envío de **fotos y PDF con dato identificable al proveedor LLM**,
+  que el usuario aceptó como riesgo (RN-07, ADR 0008).
 - [ ] **P-10** Qué significa "analizar" en los casos 1, 2 y 3 (indicadores:
   antigüedad, causa del pendiente, valor, EPS…).
 - [ ] **P-11** Catálogo de reportes Excel sobre historias clínicas (qué reportes,
@@ -380,3 +443,8 @@ Telegram depende de P-05(a); hasta entonces los documentos/PDF no se aceptan
   cuenta del responsable.
 - [x] ~~**P-15** Nombre definitivo~~ Resuelto: proyecto/motor/panel = Facturia;
   agente conversacional = **Radi** (2026-12-20).
+- [ ] **P-16** *(Menor, no bloquea la spec; se responde en el PR del adaptador
+  `WhisperLocal`)* El usuario ya instaló y configuró Whisper en el VPS. Falta
+  confirmar: (a) implementación (faster-whisper, whisper.cpp u otra); (b) cómo se
+  invoca (binario local o HTTP en `127.0.0.1`, y puerto); (c) modelo cargado
+  (tamaño/idioma) y si expone algún indicador de confianza (RF-16.3).

@@ -8,7 +8,7 @@
 - Agente de UI se llama `diseñador-ui` (archivo `disenador-ui.md`), decisión del usuario.
 
 ## Siguiente paso
-- Usuario mergea PR de reorientación y responde P-01..P-05 (capturas con PII tapada, fuera del repo).
+- Usuario mergea PR #4 y envía capturas de ihcehub (P-01; fuera del repo).
 - Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
   webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 
@@ -23,8 +23,11 @@
 - Privacidad RN-07: texto de Telegram solo cifras/códigos; Excel como ADJUNTO al chat privado
   autorizado (decisión usuario; se borra la copia local); al LLM nunca PII. IPS ratifica (P-09).
 - Catálogo de errores PSL (RN-02) arranca vacío: el usuario lo enseña a Radi por chat (RF-15).
-- Multimodal (RF-16, ADR 0008, en redacción): fotos → Claude visión, sin tapar PII (riesgo aceptado
-  por usuario); voz → Whisper autohospedado en VPS (API no acepta audio), modelo configurable.
+- Multimodal (RF-16, ADR 0008): fotos y PDF → Claude tal cual (riesgo aceptado); xlsx/csv →
+  parseo local (sin fórmulas/macros); voz → Whisper YA instalado en VPS (falta: implementación/modelo).
+- Canal intercambiable (RF-17, ADR 0009): puerto CanalMensajeria; Telegram hoy, WhatsApp a futuro.
+- Lista de precios: PDF por adjunto Telegram o ruta en VPS; registro de Radicación 2284 por
+  n.º factura, ID factura o ID ingreso (P-05 resuelta).
 - SistemaFuente = puertos de lectura en `App\Application\SistemaFuente`; Dinero en centavos;
   Fake solo local/testing; reloj PSR-20 (ADR 0004). EARS `RF-xx.y`, 1 req = 1 prueba.
 
@@ -33,9 +36,9 @@
 
 ## Preguntas abiertas (detalle en spec §6)
 - P-01 parcial: login sin CAPTCHA/2FA; inventario por reconocimiento automatizado + capturas. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
-- P-05 parcial (Radicación 2284 → modal → "Desde el sistema"=NO; PDF, ruta dada en chat; falta dónde vive y cómo se identifica el registro) · P-06 reglas de soportes
+- P-06 reglas de soportes
 - P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
-- P-12 Renombrador EPS · P-13 evidencia autorización IPS · P-14 usuario dedicado
+- P-12 Renombrador · P-13 autorización IPS · P-14 usuario dedicado · P-16 datos de Whisper
 
 ## Trampas conocidas
 - Repo PÚBLICO: cero secretos, cero PII (fixtures HTML anonimizados), sin URL de la instancia.
