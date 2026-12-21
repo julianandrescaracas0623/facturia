@@ -9,7 +9,7 @@
 
 ## Siguiente paso
 - Fase 1 en curso, autónoma, por tramos T1-T9 (docs/plans/fase-1.md), PRs apilados sobre #4.
-  PR #5 T1, #6 T2, #7 T3, #8 Symfony. T4a (RF-02, plazo 210 s) en curso; T4b botón Reintentar aparte.
+  PR #5 T1, #6 T2, #7 T3, #8 Symfony, #9 T4a (aprobados). Sigue T4b botón Reintentar.
 - Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
   webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 

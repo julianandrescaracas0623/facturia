@@ -223,3 +223,12 @@ son de diseño, no opcionales.
 - Login propio con contraseñas *hasheadas*.
 - Roles (responsable de facturación, administrador, auditor).
 - 2FA obligatorio para confirmar escrituras y para descargar Excel.
+
+### Pendientes para el conector real de ihcehub (revisión T4a, 2026-12-21)
+- Toda lectura HTTP contra ihcehub con `timeout` y `connect_timeout` duros
+  (constante); la prueba de la invariante de tiempos (hoy `lectura_fuente = 0`)
+  debe usar ese valor. Si no cabe en 300 s, bajar `agente.plazo_turno_s` (P-08).
+- Tope acumulado de días por turno (o de llamadas a `facturas_emitidas_por_eps`)
+  cuando se mida la carga real de ihcehub: hoy 8 llamadas × 31 días = 248 días.
+- Si cambia `sistema_fuente.rango_max_dias`, actualizar también el "31" del
+  prompt `sistema-v2.md` en el mismo PR.
