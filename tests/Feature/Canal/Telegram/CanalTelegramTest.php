@@ -124,3 +124,15 @@ it('contrato: el comando facturia:telegram:webhook rechaza secretos cortos o con
     'con espacios' => 'secreto con espacios 0123456789abcdefghij',
     'vacío' => '',
 ]);
+
+it('M-2 el cliente HTTP no sigue redirecciones', function () {
+    Http::fake([
+        'api.telegram.org/*' => Http::response('', 302, ['Location' => 'https://otro-host.invalid/captura']),
+        'otro-host.invalid/*' => Http::response(['ok' => true, 'result' => []]),
+    ]);
+
+    expect(fn () => canalTelegram()->enviarTexto('900001', 'hola'))->toThrow(CanalNoDisponible::class);
+
+    Http::assertSentCount(1);
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), 'otro-host.invalid'));
+});
