@@ -77,7 +77,7 @@ it('RF-06.5 envía solo las herramientas del catálogo con strict y tool_choice 
 
     $esperadas = array_map(fn ($d) => $d->nombre, app(CatalogoHerramientas::class)->definiciones());
     $c = $f->cuerpo(1);
-    expect($esperadas)->toHaveCount(3)
+    expect($esperadas)->toHaveCount(4)
         ->and(array_column($c['tools'], 'name'))->toBe($esperadas)
         ->and($c['tool_choice'])->toBe(['type' => 'auto']);
     foreach ($c['tools'] as $tool) {
@@ -87,7 +87,7 @@ it('RF-06.5 envía solo las herramientas del catálogo con strict y tool_choice 
             ->and($tool['input_schema']['additionalProperties'])->toBeFalse();
         // Palabras clave no admitidas por strict (incluye `pattern`: paso 0 de T3, sin confirmar).
         expect(array_intersect(anthClaves($tool['input_schema']), [
-            'minLength', 'maxLength', 'minimum', 'maximum', 'multipleOf', 'pattern',
+            'minLength', 'maxLength', 'minimum', 'maximum', 'multipleOf', 'pattern', 'format',
         ]))->toBe([]);
     }
     // Un esquema sin propiedades viaja como objeto `{}`, nunca como lista `[]`.
@@ -459,6 +459,17 @@ it('soporte RF-06.12 invariante de tiempos: las vueltas del agente caben en el t
     expect(ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S)->toBe(2.0);
 
     expect($peorCaso)->toBeLessThanOrEqual((new ProcesarMensajeJob(EscenarioAgente::mensaje()))->timeout);
+});
+
+it('soporte RF-06.16 invariante de tiempos: plazo del turno + operación más larga + margen caben en el timeout del job', function () {
+    $c = config('agente.anthropic');
+    $llamadaLlm = $c['timeout_s'] * ($c['max_reintentos'] + 1) + $c['max_reintentos'] * ClienteAnthropicFactory::ESPERA_MAX_REINTENTO_S;
+    $lecturaFuente = 0; // Fake; con el conector real (P-08) entra su timeout máximo por lectura.
+    $peor = config('agente.plazo_turno_s') + max($llamadaLlm, $lecturaFuente) + 30;
+
+    expect($llamadaLlm)->toBe(52.0)
+        ->and($peor)->toBe(292.0)
+        ->and($peor)->toBeLessThanOrEqual((new ProcesarMensajeJob(EscenarioAgente::mensaje()))->timeout);
 });
 
 it('soporte RF-06.9 .env.example deja ANTHROPIC_API_KEY vacía', function () {

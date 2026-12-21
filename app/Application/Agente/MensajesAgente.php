@@ -19,6 +19,7 @@ final readonly class MensajesAgente
         public string $fuenteNoDisponible,
         public string $sinRespuesta,
         public string $medioNoDisponible,
+        public string $plazoAgotado,
     ) {
         foreach (get_object_vars($this) as $texto) {
             if (trim($texto) === '') {

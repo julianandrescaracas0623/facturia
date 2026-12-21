@@ -2,7 +2,8 @@
 
 - **Estado:** Aceptada (T2 de `docs/plans/fase-1.md`, revisión 2026-12-20). El
   punto 11 "Adaptador del proveedor" se completó en T3 (plan §6); no cambia los
-  puntos 1–10.
+  puntos 1–10. El punto 12 (T4, plan §7) agrega plazo por turno, fecha actual y
+  errores de validación de herramientas.
 - **Fecha:** 2026-12-20
 - **Relación:** se apoya en ADR 0004 (puertos de lectura, falla cerrado, reloj),
   ADR 0005/0009 (canal, `Respondedor`, `ProcesarMensajeJob`) y ADR 0008 (los
@@ -641,3 +642,73 @@ retención (hoy ninguna de las de 11.3).
   Radi responderá `llm_no_disponible`; se mide en el Hito A.
 - Paso de despliegue: `ANTHROPIC_API_KEY` en el `.env` del VPS y
   `AGENTE_MODELO=anthropic`.
+
+## 12. Plazo por turno, fecha actual y errores de validación (T4, 2026-12-21)
+
+Propuesta en el plan `docs/plans/fase-1.md` §7 (T4a); no cambia los puntos
+1–11 salvo lo indicado.
+
+### 12.1 Plazo por turno (RF-06.16)
+
+- **Problema** (revisión de seguridad de T3): la invariante de 11.7 solo
+  cuenta las llamadas al LLM; el tiempo de las herramientas contra ihcehub no
+  está acotado (P-08) y un turno largo puede superar el `timeout` del job
+  (300 s), cuyo reintento volvería a llamar al LLM (punto 8).
+- **Decisión:** `agente.plazo_turno_s` = **210** (cambio por PR). `Agente` toma
+  `inicio = reloj->now()` (PSR-20, probado con `MockClock`) y, **antes** de cada
+  llamada al LLM y de cada ejecución de herramienta, si `now − inicio ≥ plazo`
+  cierra el turno con `agente.mensajes.plazo_agotado`, sin guardar turno ni datos
+  parciales. `hrtime` queda solo para `duracion_ms` del log.
+- **Por qué 210 y no 270:** la revisión es cooperativa; no interrumpe una
+  llamada en curso. El peor caso es `plazo + operación más larga`.
+- **Texto final pasado el plazo** (aclaración de la revisión de T4a): si la
+  llamada al LLM en curso termina después del plazo con una respuesta final de
+  texto (sin `tool_use`), se entrega con su pie de hora y se guarda el turno.
+  No inicia llamadas nuevas y la respuesta está completa, así que cumple
+  RF-06.16 (que prohíbe *nuevas* llamadas y datos *parciales*). Si la respuesta
+  trae `tool_use`, la revisión previa a cada herramienta corta el turno.
+- **Invariante nueva (la prueba un test):** `plazo_turno_s + max(llamada_llm,
+  lectura_fuente) + 30 ≤ ProcesarMensajeJob::$timeout`, con `llamada_llm =
+  timeout_s × (max_reintentos + 1) + max_reintentos × ESPERA_MAX_REINTENTO_S` =
+  52 s y `lectura_fuente` = 0 mientras la fuente sea el Fake → 210 + 52 + 30 =
+  292 ≤ 300. Cuando el conector real fije su timeout por lectura (P-08), entra
+  en `lectura_fuente`; si la suma no cabe, se baja el plazo. La invariante de
+  11.7 se conserva (acota solo el LLM).
+
+### 12.2 Fecha actual en la solicitud (RF-06.17)
+
+- Para resolver fechas relativas ("este mes", "ayer") el LLM necesita la fecha
+  de hoy. El prompt es estático por la caché (11.5), así que el motor agrega
+  como **primer bloque de texto del último mensaje del usuario**
+  `Fecha actual: AAAA-MM-DD (America/Bogota).` (zona de `agente.zona_horaria`).
+- Va después del *breakpoint* de caché, la genera el motor (no es texto del
+  usuario, no pasa por el enmascarador, que de todos modos no toca fechas ISO)
+  y **no** se guarda en el historial (el turno guarda solo la pregunta).
+- Prompt v2 (`sistema-v2.md`): usar esa fecha para fechas relativas y, si el
+  usuario no da un rango, preguntar en vez de suponer.
+
+### 12.3 Errores de validación de herramientas
+
+- Excepción interna `ValidacionRechazada` (Aplicación) con mensajes **fijos**
+  construidos solo con constantes y valores de config (nunca eco de los
+  argumentos del LLM). `CatalogoHerramientas` la convierte en
+  `ResultadoHerramienta(esError: true)` con ese texto, para que Radi explique el
+  motivo (RF-02.3, RF-02.5, RF-02.6). `ArgumentosInvalidos` (genérico) se
+  mantiene para claves no permitidas.
+- Los esquemas siguen sin `pattern`, `format`, `minLength`, `maxLength`,
+  `minimum`, `maximum` ni `multipleOf` (11.3, 11.8 bis 6): la validación real
+  es PHP y ocurre antes de leer la fuente.
+
+### Alternativas consideradas (punto 12)
+
+- **Plazo de 270 s:** con la revisión cooperativa, 270 + 52 + 30 = 352 > 300.
+  Descartado sin subir el `timeout` del job y `retry_after` (cambio de
+  despliegue que no se justifica hoy).
+- **Interrumpir la llamada en curso** (señales `pcntl`, timeouts por llamada
+  derivados del tiempo restante): más preciso, pero acopla el motor al
+  transporte y complica las pruebas; se reevalúa con el conector real.
+- **Fecha en el prompt o en las descripciones de herramientas:** invalida la
+  caché a diario y mezcla datos volátiles antes del *breakpoint*.
+- **Que la herramienta calcule fechas relativas** (argumento `periodo`):
+  agrega una gramática propia; el LLM ya lo hace bien con la fecha de hoy y la
+  validación PHP atrapa errores.

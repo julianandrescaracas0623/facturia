@@ -62,7 +62,7 @@ Credenciales solo en `.env`.
 | Caso | Descripción | Tipo | Requisitos |
 |------|-------------|------|------------|
 | 1 | Revisar y analizar facturas **pendientes por facturar** | Lectura | RF-01 |
-| 2 | Revisar y analizar facturas **ya facturadas** (incl. productividad) | Lectura | RF-02 |
+| 2 | Revisar y analizar facturas **ya facturadas** | Lectura | RF-02 |
 | 3 | Revisar y analizar facturas **sin envío de CUV** | Lectura | RF-04 |
 | — | Listar **consultas abiertas** (solo informativo) | Lectura | RF-03 |
 | 5 | **Cargar soportes** al radicar según reglas por EPS/servicio; MVP: lista de precios (PDF por adjunto de Telegram o ruta en el directorio base) | Escritura | RF-13 |
@@ -121,9 +121,16 @@ RF-04.1) se conservan. Los IDs retirados no se reutilizan.
 
 **RF-02 Facturas ya facturadas (caso 2)**
 - **RF-02.1** Cuando el usuario indique un rango de fechas, el sistema deberá listar las facturas emitidas en ese rango agrupadas por EPS con cantidad y valor total por EPS.
-- **RF-02.2** Cuando el usuario indique un rango de fechas, el sistema deberá mostrar por facturador la cantidad y el valor facturado en ese rango.
-- **RF-02.3** Si la fecha inicial es posterior a la final, entonces el sistema deberá rechazar la consulta con un mensaje de validación.
+- ~~RF-02.2~~ *Retirado (2026-12-21, decisión del usuario): Radi no muestra facturadores (ni nombre, ni código, ni alias); solo habla de facturas por su número y de totales (RN-07). El ID no se reutiliza.*
+- **RF-02.3** Si la fecha inicial es posterior a la final, entonces el sistema deberá rechazar la consulta con un mensaje de validación sin consultar la fuente.
 - **RF-02.4** Cuando el usuario pida analizar las facturas emitidas, el sistema deberá señalar las facturas que cumplan cada criterio de análisis definido. `[BLOQUEADO: P-10]`
+- **RF-02.5** Si la fecha inicial o la final no es una fecha de calendario válida con formato AAAA-MM-DD, entonces el sistema deberá rechazar la consulta con un mensaje de validación sin consultar la fuente.
+- **RF-02.6** Si el rango indicado abarca más de `sistema_fuente.rango_max_dias` días contando ambos extremos (valor inicial 31, cambio por PR), entonces el sistema deberá rechazar la consulta con un mensaje de validación que indique el máximo, sin consultar la fuente.
+
+*Notas RF-02:* las fechas son de calendario en `agente.zona_horaria`
+(America/Bogota), con ambos extremos incluidos. El tope de días protege a
+ihcehub (RNF-07) mientras no haya mediciones (P-08). Qué facturas cuentan
+(anuladas, notas crédito) depende de P-17.
 
 **RF-03 Consultas abiertas (solo lectura)**
 
@@ -162,6 +169,8 @@ el cierre automático, que salió del alcance.
 - **RF-06.13** El sistema deberá guardar cifrado en reposo el texto del historial de conversación.
 - **RF-06.14** Cuando un intercambio del historial supere `agente.historial.vigencia_min` minutos, el sistema deberá eliminarlo.
 - **RF-06.15** Si el LLM termina una respuesta sin completarla (rechazo, pausa o motivo de parada desconocido), entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales y sin ejecutar las herramientas de esa respuesta.
+- **RF-06.16** Si un turno del agente alcanza `agente.plazo_turno_s` segundos de reloj, entonces el sistema deberá terminarlo sin iniciar nuevas llamadas al LLM ni a herramientas y responder que no pudo completar la consulta a tiempo, sin datos parciales. *(ADR 0010 punto 12)*
+- **RF-06.17** El sistema deberá incluir en el último mensaje de usuario de cada solicitud al LLM la fecha actual en `agente.zona_horaria`, fuera de las instrucciones de sistema. *(ADR 0010 punto 12)*
 
 **RF-07 Cerrar consultas completas — RETIRADO**
 
@@ -202,6 +211,13 @@ motor se lee "identidad de canal".
 - **RF-11.10** El sistema deberá excluir de logs y bitácora la URL de descarga de archivos de Telegram (contiene el token del bot). *(adaptador Telegram)*
 - **RF-11.11** Si llega una actualización de Telegram con un `update_id` ya recibido, entonces el sistema deberá descartarla sin procesarla de nuevo. *(adaptador Telegram)*
 - **RF-11.12** Cuando llegue una actualización válida al webhook, el sistema deberá responder 200 y encolar su procesamiento, sin procesarla dentro de la petición. *(adaptador Telegram)*
+
+*Botón "Reintentar" (RF-00.6, ADR 0011).* Solo relee: no es una confirmación
+de escritura.
+- **RF-11.13** Cuando se pulse un botón "Reintentar" vigente, el sistema deberá procesar de nuevo únicamente la pregunta ya filtrada del mensaje que falló, sin usar ningún otro dato de la pulsación. *(motor)*
+- **RF-11.14** Si se pulsa un botón "Reintentar" ya usado, con más de `canal.reintento.vigencia_min` minutos de emitido o que no es el último ofrecido a esa identidad de canal, entonces el sistema deberá responder que el botón no está vigente sin consultar la fuente ni al LLM. *(motor)*
+- **RF-11.15** Si un botón "Reintentar" se pulsa desde una identidad o un canal distintos a los que lo recibieron, entonces el sistema deberá rechazarlo sin consultar la fuente ni al LLM. *(motor)*
+- **RF-11.16** Si una pulsación de botón (`callback_query`) no proviene de un chat privado de su mismo usuario (`from.id` = `chat.id`) o su `callback_data` no tiene el formato del identificador opaco, entonces el sistema deberá descartarla sin encolarla. *(adaptador Telegram)*
 
 **RF-12 Panel web administrativo** (ADR 0005)
 - **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.
@@ -365,7 +381,13 @@ activarlo (fase futura).
   resto se mantiene minimizado: el texto escrito y la transcripción de voz se
   filtran antes del LLM (RF-16.15), las hojas de cálculo se leen en local y
   solo va una tabla sin columnas identificables (RF-16.26), y el audio no sale
-  del VPS (STT local).
+  del VPS (STT local). **Facturadores** *(decidido por el usuario
+  2026-12-21)*: los datos de facturadores (nombre, código de usuario o
+  cualquier alias) **no salen de PHP**: ni al LLM, ni a Telegram, ni a logs, ni
+  al Excel adjunto (Fase 2), salvo decisión futura del usuario. Radi identifica
+  las facturas **solo por su número** (p. ej. `SI1234`) y habla de totales; no
+  hace rankings ni resúmenes por facturador. El conector real no lee el
+  facturador de ihcehub.
 - **RN-08 Alcance del agente:** solo atiende temas del sistema clínico,
   facturación y radicación. Defensa en capas: instrucciones de sistema,
   herramientas solo del dominio, respuesta de rechazo estándar en primera
@@ -434,6 +456,9 @@ activarlo (fase futura).
   usuario lo enseña a Radi conversando (RF-15). RF-05.4 depende entonces de que
   existan entradas vigentes, no de un catálogo previo.
 - [ ] **P-08** Umbral de timeout de la fuente y pausa mínima entre peticiones.
+  *(Nota 2026-12-21)* El plazo por turno del agente (RF-06.16, 210 s) y el tope
+  de días de RF-02.6 (31) son provisionales; el timeout por lectura que se fije
+  aquí entra en la invariante de tiempos de ADR 0010 punto 12.
 - [ ] **P-09** *(Parcial 2026-12-20)* El usuario decidió recibir los Excel como
   adjunto de Telegram (RN-07). Falta que el responsable de protección de datos
   de la IPS ratifique el envío de datos identificables a Telegram y de datos
@@ -459,3 +484,7 @@ activarlo (fase futura).
   confirmar: (a) implementación (faster-whisper, whisper.cpp u otra); (b) cómo se
   invoca (binario local o HTTP en `127.0.0.1`, y puerto); (c) modelo cargado
   (tamaño/idioma) y si expone algún indicador de confianza (RF-16.3).
+- [ ] **P-17** *(No bloquea T4: el Fake no tiene anulaciones)* En RF-02.1,
+  ¿cuentan las facturas anuladas y las notas crédito? Sale del inventario de
+  P-01; se responde antes del conector real de RF-02. (La pregunta por el
+  facturador se retiró con RF-02.2 el 2026-12-21.)

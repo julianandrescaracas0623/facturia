@@ -2,8 +2,10 @@
 
 use App\Application\Actions\ListarPendientesFacturar;
 use App\Application\SistemaFuente\LeeConsultasAbiertas;
+use App\Application\SistemaFuente\LeeFacturasEmitidas;
 use App\Application\SistemaFuente\LeeFacturasSinCuv;
 use App\Application\SistemaFuente\LeePendientesFacturar;
+use App\Application\SistemaFuente\LimitesConsultaFuente;
 use App\Application\SistemaFuente\SistemaFuente;
 use App\Domain\Compartido\Dinero;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
@@ -43,6 +45,7 @@ it('no liga el Fake fuera de local/testing', function (string $entorno) {
         LeePendientesFacturar::class,
         LeeConsultasAbiertas::class,
         LeeFacturasSinCuv::class,
+        LeeFacturasEmitidas::class,
     ];
 
     // Simula el entorno: olvida lo ligado en testing y vuelve a registrar el provider.
@@ -61,3 +64,15 @@ it('no liga el Fake fuera de local/testing', function (string $entorno) {
     'vacío' => '',
     'LOCAL en mayúsculas' => 'LOCAL',
 ]);
+
+it('RF-00.1 resuelve LeeFacturasEmitidas a la misma instancia de SistemaFuente', function () {
+    expect(app(LeeFacturasEmitidas::class))->toBe(app(SistemaFuente::class));
+});
+
+it('RF-02.6 el tope de días viene de config/sistema_fuente.php (31) y debe ser positivo', function () {
+    expect(config('sistema_fuente.rango_max_dias'))->toBe(31)
+        ->and(app(LimitesConsultaFuente::class)->rangoMaxDias)->toBe(31);
+
+    config(['sistema_fuente.rango_max_dias' => 0]);
+    expect(fn () => app(LimitesConsultaFuente::class))->toThrow(InvalidArgumentException::class);
+});

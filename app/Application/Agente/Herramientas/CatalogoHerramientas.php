@@ -49,7 +49,8 @@ final readonly class CatalogoHerramientas
 
     /**
      * Desconocida o con argumentos inválidos → resultado de error genérico, sin
-     * ejecutar nada ni repetir lo recibido (RF-06.2).
+     * ejecutar nada ni repetir lo recibido (RF-06.2). Validación de negocio
+     * rechazada → su mensaje fijo como error (RF-02.3/.5/.6).
      *
      * @throws FuenteNoDisponible se propaga: el agente corta el turno (RF-00.2).
      */
@@ -64,6 +65,9 @@ final readonly class CatalogoHerramientas
             return new ResultadoHerramienta($llamada->id, $herramienta->ejecutar($llamada->argumentos));
         } catch (ArgumentosInvalidos) {
             return new ResultadoHerramienta($llamada->id, self::ERROR_ARGUMENTOS, esError: true);
+        } catch (ValidacionRechazada $e) {
+            // Mensaje fijo (sin eco de la entrada) para que Radi explique el motivo.
+            return new ResultadoHerramienta($llamada->id, $e->getMessage(), esError: true);
         }
     }
 }

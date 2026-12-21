@@ -52,7 +52,8 @@ it('RF-06.10 incluye solo los intercambios vigentes y entregados de la misma ide
 
     $textos = EscenarioAgente::textosDe($e->modelo->solicitudes()[0]);
     $planos = array_map(fn ($t) => $t[1], $textos);
-    expect($planos)->toBe(['q3x', 'r3x', 'q4x', 'r4x', 'q5x', 'r5x', 'q6x', 'r6x', 'q7x', 'r7x', 'pregunta actual'])
+    // RF-06.17 (T4a): el último mensaje lleva primero la fecha actual que pone el motor.
+    expect($planos)->toBe(['q3x', 'r3x', 'q4x', 'r4x', 'q5x', 'r5x', 'q6x', 'r6x', 'q7x', 'r7x', 'Fecha actual: 2026-12-20 (America/Bogota).', 'pregunta actual'])
         ->and(count($e->modelo->solicitudes()[0]->mensajes))->toBe(11);
     // Solo texto: ningún bloque de herramienta en el historial.
     foreach (array_slice($e->modelo->solicitudes()[0]->mensajes, 0, 10) as $m) {

@@ -2,11 +2,14 @@
 
 use App\Application\Actions\ListarPendientesFacturar;
 use App\Application\Agente\Agente;
+use App\Application\Agente\Herramientas\FacturasEmitidasPorEps;
 use App\Application\Agente\Herramientas\Herramienta;
 use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\CanalMensajeria;
 use App\Domain\Compartido\Dinero;
+use App\Domain\Compartido\MotivoRangoInvalido;
+use App\Domain\Compartido\RangoFechas;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\Telegram\CanalTelegram;
 use App\Infrastructure\Llm\ClienteAnthropicFactory;
@@ -102,3 +105,18 @@ arch('RF-06.5 solo Infrastructure\\Llm usa el SDK de Anthropic y Guzzle')
 arch('RF-06.5 Application y Domain no usan el SDK de Anthropic ni Guzzle')
     ->expect(['App\\Application', 'App\\Domain'])
     ->not->toUse(['Anthropic', 'GuzzleHttp']);
+
+// Guarda de T4a: sin ella, las reglas arch del dominio pasarían por vacías para estas clases.
+it('RF-00.1 las clases de RF-02 existen (las reglas arch no son vacías)', function () {
+    expect(class_exists(RangoFechas::class))->toBeTrue()
+        ->and(enum_exists(MotivoRangoInvalido::class))->toBeTrue()
+        ->and(class_exists(FacturasEmitidasPorEps::class))->toBeTrue();
+});
+
+arch('RF-00.1 el dominio de rangos no depende de Laravel')
+    ->expect([RangoFechas::class, MotivoRangoInvalido::class])
+    ->not->toUse(['Illuminate', 'App\\Application', 'App\\Infrastructure']);
+
+arch('RF-02.1 la herramienta de facturas emitidas solo se usa en el agente y su provider')
+    ->expect(FacturasEmitidasPorEps::class)
+    ->toOnlyBeUsedIn(['App\\Application\\Agente', AgenteServiceProvider::class]);

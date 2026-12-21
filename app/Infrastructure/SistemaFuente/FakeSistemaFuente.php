@@ -6,6 +6,7 @@ namespace App\Infrastructure\SistemaFuente;
 
 use App\Application\SistemaFuente\FuenteNoDisponible;
 use App\Application\SistemaFuente\SistemaFuente;
+use App\Domain\Compartido\RangoFechas;
 use App\Domain\Consultas\Consulta;
 use App\Domain\Facturacion\Factura;
 use App\Domain\Facturacion\PendienteFacturar;
@@ -76,6 +77,16 @@ final class FakeSistemaFuente implements SistemaFuente
         return array_values(array_filter(
             $this->facturas,
             fn (Factura $f) => ! $f->tieneCuvEnviado(),
+        ));
+    }
+
+    public function facturasEmitidas(RangoFechas $rango): array
+    {
+        $this->verificarDisponible();
+
+        return array_values(array_filter(
+            $this->facturas,
+            fn (Factura $f) => $rango->contiene($f->fechaEmision),
         ));
     }
 

@@ -23,11 +23,11 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
 | T1 | **Canal**: puerto `CanalMensajeria`, `MensajeEntrante`, `CanalEnMemoria`, adaptador Telegram (webhook + Bot API), lista blanca (tabla), tipos aceptados. Sin LLM: el motor responde un texto fijo "Radi aún no está disponible". | RF-00.3 (canal), RF-11.1/.2/.3/.9/.10, RF-17.1/.2/.3/.4/.5/.7 + propuestos RF-11.11/.12 | — | seguridad |
 | T2 | **Motor del agente con LLM falso**: puerto `ModeloLenguaje`, `FakeModeloLenguaje`, bucle de *tool-calling*, lista cerrada de herramientas sobre las Actions existentes (RF-01.1/.2, RF-03.1, RF-04.1), rechazo RN-08 y RF-03.4, enmascarado de texto del usuario y de salida, historial de conversación acotado. | RF-03.4, RF-06.1/.2/.4/.5/.6/.7/.8/.9, RF-11.7, RF-16.15 | T1 | seguridad · ADR 0010 |
 | T3 | **Adaptador Anthropic** (detalle en §6, ADR 0010 punto 11): `ModeloLenguajeAnthropic` sobre el SDK oficial PHP, `claude-opus-5-5`, *thinking* adaptativo + esfuerzo `low`, *prompt caching*, `fallbacks` del servidor, errores → RF-06.9. Pruebas con Guzzle `MockHandler` como transporte. | RF-06.5/.6/.7/.8/.9/.12 (adaptador) + propuesto RF-06.15 | T2 | seguridad |
-| T4 | **Lecturas RF-02 + reintento**: puerto `LeeFacturasEmitidas`, Fake, Actions de facturadas por EPS y productividad por facturador, validación de rango, herramientas nuevas; botón "Reintentar" ante fuente caída. | RF-02.1/.2/.3, RF-00.6 | T2 | seguridad |
-| T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 | **diseñador-ui**, seguridad · ADR 0011 (2FA) |
+| T4 | **Lecturas RF-02 + reintento** (detalle en §7, dos PR: T4a y T4b): puerto `LeeFacturasEmitidas`, Fake, Action de facturadas por EPS, validación de rango (tope 31 días), herramienta nueva (sin facturadores), plazo por turno (T4a); botón "Reintentar" ante fuente caída (T4b). | RF-02.1/.3 (RF-02.2 retirado) + propuestos RF-02.5/.6, RF-06.16/.17 (T4a); RF-00.6 + propuestos RF-11.13–.16 (T4b) | T2 | seguridad · ADR 0011 (reintento) |
+| T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 | **diseñador-ui**, seguridad · ADR 0012 (2FA) |
 | T6 | **Voz**: `Transcriptor`, `FakeTranscriptor`, almacén temporal de medios + purga, `ffmpeg`, límites, reintento, borrado. `WhisperLocal` solo si P-16 está respondida; si no, voz deshabilitada fuera de local/testing (falla cerrado). | RF-16.1/.2/.3/.6 | T2 | seguridad |
 | T7 | **Fotos**: validación por cabecera, tamaño y dimensiones, re-codificación sin EXIF, bloque imagen al LLM como dato, alcance, borrado. | RF-16.8/.9/.10/.11/.12/.13 | T3, T6 (almacén) | seguridad |
-| T8 | **PDF + comunes de documento**: tamaño declarado, tipo real, `InspectorPdf`, bloque `document`, dato-no-instrucción, alcance, borrado. | RF-16.16/.17/.18/.19/.20 (parte PDF), RF-16.21/.22/.23/.24 | T7 | seguridad · ADR 0012 (librería/binario del inspector) |
+| T8 | **PDF + comunes de documento**: tamaño declarado, tipo real, `InspectorPdf`, bloque `document`, dato-no-instrucción, alcance, borrado. | RF-16.16/.17/.18/.19/.20 (parte PDF), RF-16.21/.22/.23/.24 | T7 | seguridad · ADR 0013 (librería/binario del inspector) |
 | T9 | **Hojas `.xlsx`/`.csv`**: `LectorTabular` (PhpSpreadsheet solo datos), anti zip bomb, macros, filtro de columnas RF-16.26, truncado, CSV. | RF-16.16/.17 (parte hoja), RF-16.25–.31 | T8 | seguridad |
 
 ### Ajustes respecto a la sugerencia inicial (con motivo)
@@ -70,10 +70,13 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
   conversación (dónde vive, cuántos turnos, TTL, cifrado; solo texto ya
   filtrado); SDK oficial vs HTTP; modelo y *thinking* adaptativo por config;
   *prompt caching* del system prompt.
-- **ADR 0011 — 2FA del panel** (T5): `laravel/fortify` (TOTP + códigos de
+- **ADR 0011 — Botón "Reintentar" y pulsaciones de botón neutrales al canal**
+  (T4b; redactado en T4, `docs/adr/0011-boton-reintentar-pulsaciones.md`). Por
+  eso 2FA pasa a 0012 e inspector PDF a 0013.
+- **ADR 0012 — 2FA del panel** (T5): `laravel/fortify` (TOTP + códigos de
   recuperación) vs implementación propia con `pragmarx/google2fa`. El *starter
   kit* instalado usa controladores propios, sin Fortify.
-- **ADR 0012 — Inspector PDF** (T8): librería PHP de solo estructura vs binario
+- **ADR 0013 — Inspector PDF** (T8): librería PHP de solo estructura vs binario
   `qpdf` con argumentos fijos y tiempo máximo.
 - T1 **no** requiere ADR: aplica ADR 0005 y 0009 sin decisiones nuevas de peso;
   sus decisiones menores quedan en §2.5.
@@ -750,3 +753,377 @@ Pruebas de soporte sin ID nuevo:
 11. **Repo público:** fixtures sintéticos; key falsa con forma evidente
     (`sk-ant-prueba-NO-REAL`); ningún `request_id` real ni respuesta real del
     API copiada al repo.
+
+## 7. T4 en detalle — Lecturas RF-02, plazo por turno y botón "Reintentar"
+
+- **Autor:** `lider-tecnico` (modo PLAN) · **Fecha:** 2026-12-21
+- **Decisiones:** ADR 0011 (botón "Reintentar", pulsaciones neutrales al canal) y
+  ADR 0010 punto 12 (plazo por turno, fecha actual, errores de validación).
+- **Se entrega en dos PR apilados** (motivo: dominio de lectura y mecánica de
+  botones son revisiones de seguridad distintas; PR chicos por la pila sobre #4):
+  - **T4a** — rama `feat/fase1-lecturas-rf02` (esta): RF-02.1/.3 + propuestos
+    RF-02.5/.6, RF-06.16, RF-06.17.
+  - **T4b** — rama `feat/fase1-reintento` (apilada sobre T4a): RF-00.6 + propuestos
+    RF-11.13/.14/.15/.16.
+- **Fuera de T4:** RF-02.4 (`[BLOQUEADO: P-10]`: no se marcan facturas con
+  criterios, no hay "análisis"); RF-00.5 (P-08) y RF-00.8 (P-01); la "acción en
+  el panel" de RF-00.6 (el panel no muestra reportes en Fase 1; se cubre cuando
+  existan pantallas de reporte); Excel de RF-02 (Fase 2, RF-14).
+
+### 7.1 Decisiones de diseño (resumen)
+
+1. **Encaje con lo existente (ADR 0004).** Nuevo contrato chico
+   `LeeFacturasEmitidas` en `App\Application\SistemaFuente`, extendido por
+   `SistemaFuente`, ligado con `bind → make(SistemaFuente)` en todo entorno (falla
+   cerrado fuera de local/testing). Reutiliza `Factura` (sin cambios: **sin**
+   campo de facturador), `Dinero` en centavos y el reloj PSR-20. Una Action que
+   lee el puerto; una herramienta nueva en el catálogo cerrado (quedan 4).
+2. **Rango de fechas.** Objeto de valor de dominio `RangoFechas` (fechas de
+   calendario, extremos **incluidos**, en `agente.zona_horaria` =
+   `America/Bogota`). Validación en tres niveles, siempre **antes** de tocar la
+   fuente: formato AAAA-MM-DD y fecha real (RF-02.5), inicio ≤ fin (RF-02.3),
+   tope de días (RF-02.6).
+3. **Tope de días = 31** (`sistema_fuente.rango_max_dias`, cambio por PR, sin
+   `.env`). Cubre cualquier mes calendario completo (el caso típico de
+   reporte mensual); un trimestre son tres consultas. Es conservador porque la
+   carga real sobre ihcehub se desconoce (RNF-07, P-08); se revisa con las
+   mediciones del conector real.
+4. **Facturadores y RN-07** *(decisión del usuario 2026-12-21)*. Radi **no
+   muestra facturadores** en absoluto (ni nombre, ni código, ni alias): habla
+   de facturas solo por su número (p. ej. `SI1234`) y de totales. RF-02.2
+   (productividad por facturador) queda **retirado**. Consecuencias: ni
+   `Factura` ni el puerto `LeeFacturasEmitidas` tienen campo de facturador; el
+   conector real de ihcehub no lo lee; ninguna herramienta lo serializa; la
+   lista de permitidos del filtro de salida no crece (`numero`/`referencia`).
+5. **Plazo por turno (RF-06.16) en T4a, no 270 s sino 210 s.** El motor revisa el
+   reloj PSR-20 **antes** de cada llamada al LLM y antes de cada herramienta; no
+   puede interrumpir una llamada en curso. Por eso el peor caso es `plazo + la
+   operación más larga`: `210 + 52 (llamada LLM: 25 × 2 + 1 × 2) + 30 = 292 ≤ 300`.
+   Con 270 s daría 352 > 300 y el job moriría por tiempo (y su reintento volvería
+   a llamar al LLM). Nueva invariante en ADR 0010 punto 12; cuando exista el
+   conector real (P-08) se suma su tiempo máximo por lectura con `max(llm, fuente)`.
+6. **Fecha actual (RF-06.17).** "Facturas de este mes" exige que el LLM sepa qué
+   día es. El prompt es estático (caché, ADR 0010 11.5), así que la fecha va como
+   **primer bloque de texto del último mensaje del usuario**, generado por el
+   motor (`Fecha actual: AAAA-MM-DD (America/Bogota).`); no se guarda en el
+   historial. Si el usuario no da rango, el prompt v2 manda **preguntar**, no
+   suponer.
+7. **Errores de validación al LLM.** Nueva excepción interna
+   `ValidacionRechazada` con mensajes **fijos** (constantes, nunca eco de la
+   entrada); `CatalogoHerramientas` la convierte en `ResultadoHerramienta` con
+   `esError` y ese texto, para que Radi explique el motivo (RF-02.3/.5/.6). El
+   error genérico `ERROR_ARGUMENTOS` se mantiene para claves no permitidas.
+8. **Botón "Reintentar" sí entra (T4b), con botón real, no "escribe reintentar".**
+   La spec lo pide (RF-00.6, "botón en Telegram") y la alternativa de texto no
+   funciona: los turnos fallidos no se guardan en el historial (ADR 0010 punto
+   7), así que un "reintentar" escrito llegaría al LLM sin contexto; interceptar
+   la palabra en el motor sería un comando oculto con el mismo almacenamiento y
+   peor experiencia. La mecánica (identificador opaco de un solo uso, caducidad,
+   misma identidad y canal) es la base que reutilizarán las confirmaciones ✅ de
+   Fase 3. Detalle y seguridad en ADR 0011 y §7.7.
+9. **Prompt v2** (`resources/prompts/radi/sistema-v2.md`; v1 se conserva):
+   alcance con facturas emitidas; uso de la fecha actual para fechas
+   relativas; preguntar si falta el rango; explicar el error de validación;
+   identificar facturas solo por su número; **no hablar de facturadores** (si
+   el usuario pregunta quién facturó o pide productividad, responder que esa
+   información no está disponible en Radi); sin rankings ni juicios de
+   desempeño (P-10).
+
+### 7.2 Requisitos
+
+**T4a — vigentes:** RF-02.1, RF-02.3 (con precisión "sin consultar la
+fuente"). Se reverifican con las herramientas nuevas: RF-00.1, RF-00.2, RF-00.4,
+RF-06.5, RF-06.7, RF-11.7.
+
+**T4a — propuestos (agregados a la spec en este PR):**
+
+- **RF-02.5** Si la fecha inicial o la final no es una fecha de calendario válida
+  con formato AAAA-MM-DD, entonces el sistema deberá rechazar la consulta con un
+  mensaje de validación sin consultar la fuente.
+- **RF-02.6** Si el rango indicado abarca más de `sistema_fuente.rango_max_dias`
+  días contando ambos extremos, entonces el sistema deberá rechazar la consulta
+  con un mensaje de validación que indique el máximo, sin consultar la fuente.
+- **RF-06.16** Si un turno del agente alcanza `agente.plazo_turno_s` segundos de
+  reloj, entonces el sistema deberá terminarlo sin iniciar nuevas llamadas al LLM
+  ni a herramientas y responder que no pudo completar la consulta a tiempo, sin
+  datos parciales.
+- **RF-06.17** El sistema deberá incluir en el último mensaje de usuario de cada
+  solicitud al LLM la fecha actual en `agente.zona_horaria`, fuera de las
+  instrucciones de sistema.
+
+**T4b — vigente:** RF-00.6 (parte Telegram/motor). **Propuestos:** RF-11.13,
+RF-11.14, RF-11.15, RF-11.16 (texto en la spec y en ADR 0011).
+
+### 7.3 T4a — archivos por capa
+
+**Dominio** (sin `Illuminate`):
+
+- `app/Domain/Facturacion/Factura.php` — **sin cambios** (no tiene ni tendrá
+  campo de facturador, RN-07).
+- `app/Domain/Compartido/RangoFechas.php` — `readonly`: `desde`, `hasta`
+  (`DateTimeImmutable` a las 00:00 de la zona del rango). Constructor: `desde >
+  hasta` → `RangoFechasInvalido::inicioPosteriorAFin()`.
+  `static desdeTexto(string $desde, string $hasta, DateTimeZone $zona): self` —
+  exige exactamente `/^\d{4}-\d{2}-\d{2}$/D`, parsea con `'!Y-m-d'` y verifica
+  ida y vuelta (`format('Y-m-d') === entrada`, rechaza `2026-02-30`) →
+  `RangoFechasInvalido::formato()`. `dias(): int` (inclusivo, por diferencia de
+  fechas, inmune a cambios de hora). `contiene(DateTimeImmutable $instante):
+  bool` (convierte el instante a la zona del rango y compara `Y-m-d`).
+- `app/Domain/Compartido/RangoFechasInvalido.php` — `extends
+  InvalidArgumentException`; `public MotivoRangoInvalido $motivo`, `?int
+  $maxDias`; mensajes genéricos, nunca la entrada.
+- `app/Domain/Compartido/MotivoRangoInvalido.php` — enum `Formato`,
+  `InicioPosteriorAFin`, `ExcedeMaximo`.
+
+**Aplicación**:
+
+- `SistemaFuente/LeeFacturasEmitidas.php` — `facturasEmitidas(RangoFechas
+  $rango): list<Factura>`: facturas con fecha de emisión dentro del rango
+  (extremos incluidos), con y sin CUV; `@throws FuenteNoDisponible`. Sin
+  ningún dato de facturador (el adaptador real no lo lee).
+- `SistemaFuente/SistemaFuente.php` — extiende además `LeeFacturasEmitidas`.
+- `SistemaFuente/LimitesConsultaFuente.php` — DTO `readonly`: `rangoMaxDias`
+  (≥ 1, si no excepción al construir); `verificar(RangoFechas): void` →
+  `RangoFechasInvalido::excedeMaximo($max)` si `dias() > rangoMaxDias`.
+- `Actions/ListarFacturasEmitidas.php` (RF-02.1) — `__invoke(RangoFechas):
+  ReporteFacturasEmitidas`. Orden: `verificar` del tope **antes** de leer; sella
+  `consultadoEn`; lee; **vuelve a filtrar** por `rango->contiene()` (defensa como
+  ADR 0004 punto 8); agrupa por EPS con cantidad y total (`Dinero::sumar`).
+- `DTO/GrupoEmitidasEps.php` (`eps`, `facturas`, `total`),
+  `DTO/ReporteFacturasEmitidas.php` (`grupos`, `rango`, `consultadoEn`).
+
+**Aplicación — agente**:
+
+- `Agente/Herramientas/ValidacionRechazada.php` — excepción con mensaje seguro;
+  solo se construye con fábricas que usan constantes (`formatoFecha()`,
+  `inicioPosteriorAFin()`, `excedeMaximo(int $max)` → "El rango supera el máximo
+  de {max} días…": el número viene de config, no del LLM).
+- `Agente/Herramientas/ArgumentosRango.php` — `Json::soloClaves($a,
+  ['fecha_inicio', 'fecha_fin'])` (extra → `ArgumentosInvalidos`); ausente, no
+  cadena o más de 10 caracteres → `ValidacionRechazada::formatoFecha()`;
+  `RangoFechas::desdeTexto` y mapeo de `RangoFechasInvalido` → `ValidacionRechazada`.
+- `Agente/Herramientas/FacturasEmitidasPorEps.php` — nombre
+  `facturas_emitidas_por_eps`. Salida (claves en lista blanca, `Json::codificar`):
+  `consultado_en`, `rango` {`desde`, `hasta`, `dias`}, `cantidad_total`,
+  `total_centavos`/`total_texto` (de **todas** las facturas, aun con grupos
+  truncados, para que el LLM no sume), `grupos` [{`eps_codigo`, `eps_nombre`,
+  `cantidad`, `total_*`, `detalle` [{`numero`, `fecha`, `valor_*`}],
+  `detalle_truncado`}] con tope `max_grupos` y `max_detalle`, `grupos_truncados`.
+- Esquema de entrada (compatible con `strict`, ADR 0010 11.3 y 11.8 bis
+  6: sin `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `maximum`,
+  `multipleOf`; la validación real es PHP):
+
+  ```json
+  {
+    "type": "object",
+    "properties": {
+      "fecha_inicio": {"type": "string", "description": "Fecha inicial incluida, formato AAAA-MM-DD, hora de Colombia."},
+      "fecha_fin": {"type": "string", "description": "Fecha final incluida, formato AAAA-MM-DD, hora de Colombia. Máximo 31 días en total."}
+    },
+    "required": ["fecha_inicio", "fecha_fin"],
+    "additionalProperties": false
+  }
+  ```
+
+  La descripción es estática (el "31" se escribe desde config al construir la
+  definición; cambia solo por PR, así que no rompe la caché entre turnos).
+- `Agente/Herramientas/CatalogoHerramientas.php` — captura además
+  `ValidacionRechazada` → `ResultadoHerramienta($id, $e->getMessage(), esError: true)`.
+- `Agente/LimitesAgente.php` — agrega `plazoTurnoS` (≥ 1).
+- `Agente/MensajesAgente.php` — agrega `plazoAgotado`.
+- `Agente/Agente.php` — (a) `$inicio = $this->reloj->now()` al empezar el turno;
+  antes de cada `modelo->responder()` y de cada `catalogo->ejecutar()`, si
+  `now − inicio ≥ plazoTurnoS` → `cerrar(plazoAgotado, guardar: false,
+  'plazo_agotado')`; `hrtime` sigue solo para `duracion_ms` del log. (b) último
+  mensaje de usuario = `[BloqueTexto('Fecha actual: …'), BloqueTexto($pregunta)]`;
+  el historial guarda solo `$pregunta`.
+
+**Infraestructura**:
+
+- `app/Infrastructure/SistemaFuente/FakeSistemaFuente.php` — implementa
+  `facturasEmitidas()` filtrando `$this->facturas` con `rango->contiene()`.
+- `app/Providers/SistemaFuenteServiceProvider.php` — agrega
+  `LeeFacturasEmitidas` a `CONTRATOS_DE_LECTURA`; liga `LimitesConsultaFuente`
+  desde `config('sistema_fuente.rango_max_dias')`.
+- `app/Providers/AgenteServiceProvider.php` — catálogo: las tres actuales y luego
+  `FacturasEmitidasPorEps` (orden fijo, 4 en total); `plazo_turno_s`
+  y `plazo_agotado` a los DTO.
+- `config/sistema_fuente.php` (nuevo, sin `.env`): `'rango_max_dias' => 31`.
+  (El `timeout` de ADR 0004 punto 4 sigue sin crearse hasta el conector real.)
+- `config/agente.php` — `'prompt_version' => 'v2'`, `'plazo_turno_s' => 210`,
+  `mensajes.plazo_agotado` = "Tu consulta tardó más de lo permitido y la detuve
+  sin darte datos incompletos. Intenta de nuevo en unos minutos.".
+- `resources/prompts/radi/sistema-v2.md` — punto 7.1.9; conserva marcadores,
+  cláusula de dato-no-instrucción y formato.
+- `tests/Support/FuenteEspia.php` — implementa `facturasEmitidas()` (cuenta
+  lecturas).
+
+**Presentación** — nada en T4a.
+
+### 7.4 T4a — pruebas Pest (una por requisito; el ID va en el nombre)
+
+Datos 100 % sintéticos (números de factura tipo `SI1234`), `MockClock`, `FakeModeloLenguaje`, `CanalEnMemoria`.
+
+| # | Archivo | Prueba |
+|---|---------|--------|
+| 1 | `tests/Unit/Domain/RangoFechasTest.php` | `RF-02.3 rechaza un rango con fecha inicial posterior a la final` — `RangoFechasInvalido` con motivo `InicioPosteriorAFin`; mismo día = válido (`dias() = 1`). |
+| 2 | ídem | `RF-02.5 rechaza fechas con formato inválido o inexistentes` — dataset: `2026-02-30`, `2026-13-01`, `2026-00-10`, `20/12/2026`, `2026-12-1`, `''`, `' 2026-12-01'`, `2026-12-01T00:00`, `+2026-12-01`, `２０２６-12-01` (dígitos de ancho completo); motivo `Formato`; el mensaje no contiene la entrada. Válidos: `2024-02-29`, `2026-12-31`. |
+| 3 | `tests/Unit/Application/Actions/ListarFacturasEmitidasTest.php` | `RF-02.1 lista las facturas emitidas en el rango agrupadas por EPS con cantidad y total` — dos EPS, centavos exactos; incluye ambos extremos; factura del 2026-11-30 23:30 Bogotá (04:30 UTC del 1.º) cuenta en noviembre; con y sin CUV cuentan; un puerto doble que devuelve facturas fuera del rango → se excluyen (refiltro). |
+| 4 | ídem | `RF-02.6 rechaza un rango que supera el tope de días sin consultar la fuente` — `rangoMaxDias = 31`: 01-01..01-31 pasa; 01-01..02-01 lanza `ExcedeMaximo` con `maxDias = 31` y el puerto espía tiene 0 lecturas; con tope 10 se respeta la config. |
+| 5 | `tests/Feature/Agente/FacturasEmitidasTest.php` | `RF-02.1 la herramienta de facturas emitidas agrupa por EPS con cantidad y total` — guion `facturas_emitidas_por_eps` → JSON con `rango`, `cantidad_total`, `total_*` global, grupos por `eps_codigo`; con `max_grupos = 1` el total global sigue siendo el de todas. |
+| 6 | ídem | `RF-02.3 informa al LLM que la fecha inicial es posterior a la final sin consultar la fuente` — `ResultadoHerramienta` con `esError` y el texto fijo; `FuenteEspia` con 0 lecturas; el contenido no repite los argumentos. |
+| 7 | ídem | `RF-02.5 informa al LLM el formato de fecha inválido sin consultar la fuente` — dataset de argumentos: fecha inexistente, formato `dd/mm/aaaa`, clave ausente, entero, cadena de 5 000 caracteres; clave extra → error genérico `ERROR_ARGUMENTOS`; 0 lecturas. |
+| 8 | ídem | `RF-02.6 informa al LLM el tope de días sin consultar la fuente` — 32 días → texto fijo con "31"; 0 lecturas. |
+| 9 | ídem | `RF-00.2 corta el turno si la fuente cae en la herramienta de RF-02` — Fake caído → `fuente_no_disponible`, sin 2.ª solicitud, sin turno guardado. |
+| 10 | `tests/Feature/Agente/AgenteTest.php` (ajustar #11) | `RF-06.5 expone al LLM solo la lista cerrada de herramientas` — ahora exactamente 4 nombres, en orden (ninguno de facturadores ni productividad); recorrido recursivo de cada esquema: `additionalProperties: false` en todo objeto y ninguna de `pattern`, `format`, `minLength`, `maxLength`, `minimum`, `maximum`, `multipleOf`. Ajustar también `ModeloLenguajeAnthropicTest` #2 (4 herramientas). |
+| 11 | `tests/Feature/Agente/PlazoTurnoTest.php` | `RF-06.16 termina el turno al alcanzar el plazo sin datos parciales` — dataset: (a) la herramienta espía avanza el `MockClock` 211 s → no hay 2.ª solicitud al LLM; (b) el guion del LLM avanza el reloj 210 s antes de devolver un `tool_use` → la herramienta no se ejecuta (0 lecturas). En ambos: se envía `plazo_agotado`, sin pie de hora, sin turno guardado, log con desenlace `plazo_agotado`. Con 209 s el turno sigue normal. |
+| 12 | `tests/Feature/Agente/AgenteTest.php` | `RF-06.17 incluye la fecha actual en el último mensaje del usuario` — `MockClock` en `2026-12-21T03:00:00Z` → primer bloque `Fecha actual: 2026-12-20 (America/Bogota).` en el último mensaje `user` de la 1.ª solicitud; `sistema` sin fecha; los mensajes del historial no la llevan; el turno guardado tiene solo la pregunta. |
+| 13 | `tests/Feature/SistemaFuente/BindingTest.php` (agregar) | `RF-00.1 resuelve LeeFacturasEmitidas a la misma instancia de SistemaFuente` — misma instancia en `testing`; falla al resolver en `production`/`staging` (dataset existente). |
+| 14 | `tests/Unit/ArquitecturaTest.php` (agregar) | `RF-00.1 el dominio no depende de Laravel` — agregar `RangoFechas` y `MotivoRangoInvalido` a la guarda `class_exists`; la herramienta nueva solo en `App\Application\Agente\Herramientas`. |
+| 15 | `tests/Feature/Agente/FacturasEmitidasTest.php` | `RF-02.1 ningún resultado ni texto al LLM incluye datos de facturador` (RN-07) — en el JSON de **todas** las solicitudes grabadas (sistema, mensajes, resultados de herramienta) no aparecen las claves `facturador`, `facturadores`, `usuario`, `codigo_facturador`, `codigo_oculto` ni alias `facturador_N`; no existen `App\Domain\Facturacion\Facturador` ni la Action `ResumirProductividadFacturadores`. |
+| 16 | ídem | `RF-06.6 el prompt v2 indica no hablar de facturadores` — `sistema-v2.md` contiene la instrucción de no hablar de facturadores ni hacer rankings. |
+
+Pruebas de soporte sin ID nuevo:
+- Invariante de tiempos (ADR 0010 punto 12): `plazo_turno_s + max(timeout_s ×
+  (max_reintentos + 1) + max_reintentos × ESPERA_MAX_REINTENTO_S, 0 /* fuente: Fake */)
+  + 30 ≤ ProcesarMensajeJob::$timeout` (210 + 52 + 30 = 292). Se conserva la de
+  11.7.
+- `PromptEnArchivo`: `sistema-v2.md` existe, contiene ambos marcadores, la
+  cláusula de dato-no-instrucción (la de facturadores la fija la prueba 16);
+  `config('agente.prompt_version') === 'v2'`.
+- `LimitesConsultaFuente`/`LimitesAgente`: `rango_max_dias ≤ 0` o
+  `plazo_turno_s ≤ 0` → excepción al resolver.
+- Logs (`Log::spy`): los argumentos de fecha no aparecen en logs del agente.
+
+### 7.5 T4a — qué revisa `seguridad`
+
+1. **RN-07:** ningún dato de facturador (nombre, código, alias) existe en
+   `Factura`, el puerto ni las herramientas, ni sale de PHP (LLM, Telegram,
+   logs); la lista de permitidos del filtro de salida no crece.
+2. **Validación antes de la fuente:** formato, orden y tope se comprueban antes
+   de cualquier lectura (0 lecturas en pruebas); el tope no es configurable por
+   `.env` ni por el LLM; mensajes de validación fijos, sin eco de la entrada.
+3. **Esquemas `strict`:** sin palabras clave no admitidas; `required` y
+   `additionalProperties: false`; revalidación PHP completa.
+4. **Plazo por turno:** corte sin datos parciales ni turno guardado; invariante
+   de tiempos probada; nota de P-08 para el conector real.
+5. **Fecha actual:** la genera el motor (no el usuario), va después del
+   *breakpoint* de caché y no se guarda en el historial.
+6. **Falla cerrado:** `LeeFacturasEmitidas` no resuelve fuera de local/testing.
+7. **Repo público:** fixtures y códigos sintéticos.
+
+### 7.6 T4b — archivos por capa (botón "Reintentar", ADR 0011)
+
+**Dominio** — nada.
+
+**Aplicación** (`app/Application/Canal/`, sin la palabra Telegram):
+
+- `Boton.php` — DTO: `etiqueta` (1–20 caracteres, límite de WhatsApp) y `token`
+  (`^[A-Za-z0-9_-]{43}$`, 32 bytes aleatorios en base64url; cabe en los 64 bytes
+  de `callback_data`).
+- `Respuesta.php` — DTO: `texto`, `list<Boton> $botones` (0–3).
+- `PulsacionBoton.php` — DTO serializable: `canal`, `identidad`, `token`,
+  `idPulsacion` (id del canal, para acusar e idempotencia).
+- `CanalMensajeria.php` — agrega `enviarTextoConBotones(string $identidad,
+  string $texto, Boton ...$botones): void` y `acusarPulsacion(PulsacionBoton):
+  void` (en WhatsApp será vacío). Genérico: Fase 3 lo reutiliza para ✅/❌.
+- `Reintentos.php` — puerto: `ofrecer(Canal, string $identidad, string
+  $preguntaFiltrada, DateTimeImmutable $ahora): string` (crea el token, anula los
+  pendientes previos de esa identidad, guarda solo el hash del token);
+  `anular(Canal, string $identidad, DateTimeImmutable $ahora): void`;
+  `consumir(PulsacionBoton, DateTimeImmutable $ahora): ?MensajeEntrante`.
+- `Respondedor.php` — `responder(MensajeEntrante): ?Respuesta` (antes
+  `?string`); `RespuestaNoDisponible` se adapta.
+- `Actions/EntregarRespuesta.php` — colaborador común: `responder` → si hay
+  botones `enviarTextoConBotones`, si no `enviarTexto` → `marcarEntregada`.
+- `Actions/ProcesarMensajeEntrante.php` — tras la lista blanca y antes de
+  delegar, `reintentos->anular()` (solo vale el último mensaje del chat); paso 3
+  usa `EntregarRespuesta`.
+- `Actions/ProcesarPulsacionBoton.php` — orden obligatorio: (1) lista blanca
+  (silencio y log sin contenido); (2) `acusarPulsacion` (si falla, se registra y
+  se sigue); (3) `reintentos->consumir()`; `null` → `enviarTexto(botonVencido)`
+  sin LLM ni fuente; mensaje sintético → `EntregarRespuesta`.
+- `Agente/Agente.php` — en `FuenteNoDisponible`: `token =
+  reintentos->ofrecer(canal, identidad, $pregunta, now)` y devuelve
+  `Respuesta(fuenteNoDisponible, [Boton('Reintentar', token)])`; si `ofrecer`
+  falla, el mismo texto sin botón (log solo metadatos). El turno fallido sigue
+  sin guardarse. Ningún otro desenlace ofrece botón en T4b.
+
+**Infraestructura**:
+
+- `database/migrations/xxxx_create_reintentos_pendientes_table.php` — `canal`,
+  `identidad`, `token_hash` (char 64, único), `pregunta` (text, cast
+  `encrypted`), `id_mensaje_origen`, `expira_en`, `usado_en`, `pulsacion_id`,
+  `anulado_en` (nullables), timestamps; índice (canal, identidad).
+- `app/Models/ReintentoPendiente.php` — `Prunable` (vencidos hace más de
+  `vigencia_min`); `model:prune` en `routes/console.php` junto al del historial.
+- `app/Infrastructure/Canal/EloquentReintentos.php` — `consumir`: `UPDATE …
+  SET usado_en, pulsacion_id WHERE token_hash = sha256(token) AND canal AND
+  identidad AND usado_en IS NULL AND anulado_en IS NULL AND expira_en > ahora`;
+  1 fila → mensaje sintético; 0 filas → si ya existe con el **mismo**
+  `pulsacion_id` (reintento del job) devuelve el mismo mensaje sintético, si no
+  `null`. Mensaje sintético: `tipo = Texto`, `texto` = pregunta guardada,
+  `idMensaje = "reintento:" . substr(token_hash, 0, 32)` (RF-06.11 lo hace
+  idempotente).
+- `app/Infrastructure/Canal/Telegram/NormalizadorTelegram.php` —
+  `normalizarPulsacion(array $update): ?PulsacionBoton` (RF-11.16): exige
+  `callback_query.id` cadena no vacía, `from.is_bot` falso,
+  `message.chat.type = private`, `from.id === message.chat.id`, `message.date >
+  0` (mensaje accesible), `data` con el formato del token; descarta
+  `inline_message_id` y `game_short_name`.
+- `CanalTelegram.php` — `enviarTextoConBotones` (`sendMessage` con
+  `reply_markup.inline_keyboard`, `callback_data` = token);
+  `acusarPulsacion` (`answerCallbackQuery` sin texto). Mismo saneamiento de
+  excepciones que T1.
+- `CanalEnMemoria.php` — guarda botones enviados y acuses.
+- `app/Providers/CanalServiceProvider.php` — liga `Reintentos`, el texto
+  `botonVencido` y el logger `seguridad` para `ProcesarPulsacionBoton`.
+- `config/canal.php` — `'reintento' => ['vigencia_min' => 10]`,
+  `'mensajes' => ['boton_vencido' => 'Ese botón ya no está vigente. Escríbeme de
+  nuevo tu consulta.']`.
+
+**Presentación**:
+
+- `TelegramWebhookController.php` — rama `callback_query`: RF-11.1 igual;
+  RF-11.3 con `callback_query.message.chat.type`; dedupe por `update_id` igual;
+  `normalizarPulsacion` → null = 200 sin encolar; lista blanca antes de
+  encolar; encola `ProcesarPulsacionJob`. Nunca registra `data`.
+- `app/Jobs/ProcesarPulsacionJob.php` — `ShouldQueue` + `ShouldBeEncrypted`
+  (el token es una capacidad), mismos `tries`/`timeout`/`backoff` y `failed()`
+  solo metadatos.
+
+### 7.7 T4b — pruebas Pest
+
+| # | Archivo | Prueba |
+|---|---------|--------|
+| 1 | `tests/Feature/Agente/ReintentoTest.php` | `RF-00.6 ofrece un botón Reintentar cuando la fuente no está disponible` — Fake caído: `CanalEnMemoria` recibe `fuente_no_disponible` con un único botón `Reintentar` y token con el formato; en BD solo el hash del token y la pregunta cifrada (lectura cruda con `DB::table`). Otros desenlaces (`llm_no_disponible`, `sin_respuesta`, `plazo_agotado`) sin botón. |
+| 2 | ídem | `RF-11.13 reprocesa solo la pregunta filtrada al pulsar Reintentar vigente` — 1.ª vez caída, se repara el Fake, pulsación → la solicitud al LLM lleva la pregunta enmascarada original (con `‹dato oculto›`), respuesta normal enviada; ningún dato de la pulsación llega al LLM. Repetir la **misma** pulsación (reintento del job) → no hay nueva solicitud al LLM (RF-06.11). |
+| 3 | ídem | `RF-11.14 rechaza un botón Reintentar usado, vencido o reemplazado sin consultar la fuente ni al LLM` — dataset: segunda pulsación con otro `idPulsacion`; `MockClock` + 10 min + 1 s; token anterior tras un segundo fallo; token tras un mensaje nuevo del usuario; token inexistente. Se envía `boton_vencido`; 0 solicitudes al LLM; 0 lecturas. |
+| 4 | ídem | `RF-11.15 rechaza un botón Reintentar pulsado desde otra identidad o canal` — token de la identidad A pulsado por la identidad B (ambas en lista blanca) y por (whatsapp, A): `boton_vencido` a quien pulsa, 0 solicitudes, el token de A sigue vigente para A. |
+| 5 | `tests/Unit/Infrastructure/Canal/NormalizadorTelegramTest.php` | `RF-11.16 descarta pulsaciones que no son del propio chat privado o con datos sin formato` — dataset: grupo, `from.id ≠ chat.id`, `from.is_bot`, sin `message` / `date = 0`, `inline_message_id`, `data` vacía / 65 bytes / con `:` o espacios / JSON; válida → `PulsacionBoton` con canal, identidad, token e id. |
+| 6 | `tests/Feature/Canal/Telegram/WebhookTest.php` | `RF-11.16 no encola callback_query inválidos y encola los válidos cifrados` — inválido → 200 sin job; válido de identidad autorizada → `ProcesarPulsacionJob` (`ShouldBeEncrypted`); de identidad no autorizada → 200 sin job y log sin `data`; `update_id` repetido → un solo job (RF-11.11). |
+| 7 | `tests/Unit/Application/Canal/ProcesarPulsacionBotonTest.php` | `RF-11.2 descarta en silencio pulsaciones de identidades no autorizadas` — sin acuse, sin envío, sin consumir el token; log sin token. |
+| 8 | `tests/Unit/ArquitecturaTest.php` | `RF-17.1 Application no depende del adaptador de canal` — agregar `Boton`, `Respuesta`, `PulsacionBoton`, `Reintentos` a la guarda; `App\Application\Canal` no menciona `callback`. |
+
+Pruebas de soporte: `CanalTelegram` envía `inline_keyboard` con el token y
+llama `answerCallbackQuery` (`Http::fake`), sin token del bot en logs ni
+excepciones (como RF-11.10); purga de reintentos vencidos; `ProcesarMensajeEntranteTest`
+y pruebas de `Respondedor` ajustadas a `?Respuesta`.
+
+### 7.8 T4b — qué revisa `seguridad`
+
+1. **`callback_data` no confiable:** solo se acepta como token con formato fijo;
+   se busca por hash; nunca se interpreta, registra ni envía al LLM.
+2. **Un solo uso, caducidad 10 min y solo el último:** actualización condicional
+   atómica; un mensaje nuevo o un nuevo fallo anula los anteriores.
+3. **Misma identidad y canal:** la consulta exige el par; otra identidad recibe
+   el texto fijo sin datos y el token no se consume.
+4. **Lista blanca antes de todo** (webhook y job), chat privado y `from.id =
+   chat.id`; *throttle* por identidad ya cubre `callback_query`.
+5. **Datos en reposo:** pregunta ya filtrada y cifrada (`encrypted`), hash del
+   token, purga programada; job cifrado.
+6. **Sin escritura:** reintentar solo relee; no es una confirmación ni puede
+   convertirse en una (las confirmaciones de Fase 3 tendrán su propia tabla y
+   requisitos RF-11.4/.5/.6).
+7. **Neutralidad de canal:** puerto genérico sin términos de Telegram; prueba
+   `arch`.

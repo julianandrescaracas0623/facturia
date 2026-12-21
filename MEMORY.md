@@ -9,8 +9,7 @@
 
 ## Siguiente paso
 - Fase 1 en curso, autónoma, por tramos T1-T9 (docs/plans/fase-1.md), PRs apilados sobre #4.
-  PR #5 T1, #6 T2, #7 T3 Anthropic (aprobados). Sigue T4 (RF-02). Pendiente: PR chore
-  `composer update "symfony/*"` (avisos altos) antes del panel; plazo por turno (270 s) antes de T4.
+  PR #5 T1, #6 T2, #7 T3, #8 Symfony, #9 T4a (aprobados). Sigue T4b botón Reintentar.
 - Fase 1: Radi en Telegram, casos 1-3 de lectura (RF-01, RF-02, RF-04, RF-03.1 informativo),
   webhook con secreto + lista blanca (RF-11, RF-12.2/.3). Auth panel con 2FA (RF-12.1).
 
@@ -38,7 +37,8 @@
 - P-01 parcial: login sin CAPTCHA/2FA; inventario por reconocimiento automatizado + capturas. Resueltas: P-02/P-03 (módulos del detalle de factura), P-04 (✅ por lote)
 - P-06 reglas de soportes
 - P-08 timeout · P-09 ratificar RN-07 · P-10 qué es "analizar" (casos 1-3) · P-11 Excel HC
-- P-12 Renombrador · P-13 autorización IPS · P-14 usuario dedicado · P-16 datos de Whisper
+- P-12 Renombrador · P-13 autorización IPS · P-14 usuario dedicado · P-16 Whisper · P-17 anuladas/NC
+- Facturadores: NO salen nunca (ni nombre ni código); Radi habla de facturas por número (SI1234). RF-02.2 retirado.
 
 ## Trampas conocidas
 - Repo PÚBLICO: cero secretos, cero PII (fixtures HTML anonimizados), sin URL de la instancia.

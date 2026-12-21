@@ -71,7 +71,11 @@ son de diseño, no opcionales.
   personal no sensible (Ley 1581 de 2012), por eso no se conserva más.
 - Throttle: por IP solo sin secreto válido; con secreto, por `chat.id`. La lista
   blanca se consulta antes de encolar (y otra vez al procesar).
-- `callback_data` lleva solo un identificador opaco de la propuesta.
+- `callback_data` lleva solo un identificador opaco (botón "Reintentar" en T4b;
+  propuestas de escritura en Fase 3): token aleatorio de 32 bytes, guardado como
+  hash, de un solo uso, 10 min, solo el último por identidad y ligado al par
+  (canal, identidad). Pulsaciones solo de chat privado con `from.id` =
+  `chat.id`; `data` nunca se registra ni llega al LLM (ADR 0011, RF-11.13–.16).
 - Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
   principio 7.
 
@@ -167,6 +171,19 @@ son de diseño, no opcionales.
   ni una historia clínica del paciente (condición del ADR 0004).
 - **Historial:** cifrado en reposo, solo texto ya filtrado, se purga a los 60 min
   (RF-06.13/.14, ADR 0010).
+- **Facturadores (RN-07, decisión del usuario 2026-12-21):** sus datos
+  (nombre, código de usuario, alias) no salen de PHP: ni al LLM, ni a
+  Telegram, ni a logs, ni al Excel de Fase 2. Radi identifica facturas solo por
+  su número. Ni el puerto `LeeFacturasEmitidas` ni `Factura` tienen campo de
+  facturador, y el conector real de ihcehub no lo lee. RF-02.2 (productividad)
+  quedó retirado.
+- **Rango de fechas (RF-02.3/.5/.6):** formato, orden y tope de días (31) se
+  validan en PHP antes de leer la fuente; el tope no se configura por `.env`
+  ni lo decide el LLM; los mensajes de validación son fijos, sin eco.
+- **Plazo por turno (RF-06.16):** 210 s de reloj revisados antes de cada
+  llamada al LLM y a herramienta; invariante `plazo + operación más larga + 30
+  ≤ 300` (ADR 0010 punto 12) para que el job no muera por tiempo y su
+  reintento no vuelva a llamar al LLM.
 - **Adaptador Anthropic (ADR 0010 punto 11):** `ANTHROPIC_API_KEY` solo en el
   `.env` del servidor (`.env.example` vacía); se pasa explícita al cliente del
   SDK con URL base fija, así no se leen `ANTHROPIC_AUTH_TOKEN`, perfiles `ant`
@@ -206,3 +223,12 @@ son de diseño, no opcionales.
 - Login propio con contraseñas *hasheadas*.
 - Roles (responsable de facturación, administrador, auditor).
 - 2FA obligatorio para confirmar escrituras y para descargar Excel.
+
+### Pendientes para el conector real de ihcehub (revisión T4a, 2026-12-21)
+- Toda lectura HTTP contra ihcehub con `timeout` y `connect_timeout` duros
+  (constante); la prueba de la invariante de tiempos (hoy `lectura_fuente = 0`)
+  debe usar ese valor. Si no cabe en 300 s, bajar `agente.plazo_turno_s` (P-08).
+- Tope acumulado de días por turno (o de llamadas a `facturas_emitidas_por_eps`)
+  cuando se mida la carga real de ihcehub: hoy 8 llamadas × 31 días = 248 días.
+- Si cambia `sistema_fuente.rango_max_dias`, actualizar también el "31" del
+  prompt `sistema-v2.md` en el mismo PR.

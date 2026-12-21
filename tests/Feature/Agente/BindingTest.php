@@ -1,6 +1,7 @@
 <?php
 
 use App\Application\Agente\Agente;
+use App\Application\Agente\LimitesAgente;
 use App\Application\Agente\Marcadores;
 use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Agente\PromptSistema;
@@ -60,6 +61,26 @@ it('RF-06.6 el prompt v1 contiene ambos marcadores', function () {
     $prompt = file_get_contents(resource_path('prompts/radi/sistema-v1.md'));
 
     expect($prompt)->toContain(Marcadores::FUERA_DE_ALCANCE)->toContain(Marcadores::CIERRE_CLINICO);
+});
+
+it('RF-06.6 el prompt v2 es el vigente y conserva marcadores y la cláusula de dato-no-instrucción', function () {
+    $prompt = file_get_contents(resource_path('prompts/radi/sistema-v2.md'));
+
+    expect(config('agente.prompt_version'))->toBe('v2')
+        ->and(trim($prompt))->not->toBe('')
+        ->and($prompt)->toContain(Marcadores::FUERA_DE_ALCANCE)->toContain(Marcadores::CIERRE_CLINICO)
+        ->and(mb_strtolower($prompt))->toMatch('/dato.{0,60}no.{0,30}instrucci/su')
+        ->and($prompt)->toContain('Fecha actual')
+        ->and(app(PromptSistema::class)->contenido())->toBe(trim($prompt));
+});
+
+it('RF-06.16 el plazo del turno es 210 s y debe ser positivo', function () {
+    expect(config('agente.plazo_turno_s'))->toBe(210)
+        ->and(app(LimitesAgente::class)->plazoTurnoS)->toBe(210)
+        ->and(config('agente.mensajes.plazo_agotado'))->toBeString()->not->toBe('');
+
+    config(['agente.plazo_turno_s' => 0]);
+    expect(fn () => app(LimitesAgente::class))->toThrow(InvalidArgumentException::class);
 });
 
 it('RF-06.11 el job tiene timeout de 300 s y la cola reintenta después', function () {

@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Application\Agente\Agente;
 use App\Application\Agente\Herramientas\CatalogoHerramientas;
 use App\Application\Agente\Herramientas\ConsultasAbiertas;
+use App\Application\Agente\Herramientas\FacturasEmitidasPorEps;
 use App\Application\Agente\Herramientas\FacturasSinCuv;
 use App\Application\Agente\Herramientas\PendientesPorFacturar;
 use App\Application\Agente\HistorialConversacion;
@@ -74,10 +75,12 @@ final class AgenteServiceProvider extends ServiceProvider
         $this->app->bindIf(ClienteAnthropicFactory::class, fn () => new ClienteAnthropicFactory);
 
         // Lista cerrada, enumerada en código (RF-06.5): agregar una herramienta exige un PR.
+        // El orden es fijo: forma parte del prefijo cacheable (ADR 0010 11.5).
         $this->app->bind(CatalogoHerramientas::class, fn (Application $app) => new CatalogoHerramientas(
             $app->make(PendientesPorFacturar::class),
             $app->make(ConsultasAbiertas::class),
             $app->make(FacturasSinCuv::class),
+            $app->make(FacturasEmitidasPorEps::class),
         ));
 
         // Alias (sobrevive a unset del contrato): siempre se resuelve contra la
@@ -97,6 +100,7 @@ final class AgenteServiceProvider extends ServiceProvider
             fuenteNoDisponible: (string) config('agente.mensajes.fuente_no_disponible'),
             sinRespuesta: (string) config('agente.mensajes.sin_respuesta'),
             medioNoDisponible: (string) config('agente.mensajes.medio_no_disponible'),
+            plazoAgotado: (string) config('agente.mensajes.plazo_agotado'),
         ));
 
         $this->app->bind(LimitesAgente::class, fn () => new LimitesAgente(
@@ -107,6 +111,7 @@ final class AgenteServiceProvider extends ServiceProvider
             zonaHoraria: (string) config('agente.zona_horaria', 'America/Bogota'),
             maxLlamadasHerramienta: (int) config('agente.max_llamadas_herramienta', 8),
             maxGrupos: (int) config('agente.herramientas.max_grupos', 30),
+            plazoTurnoS: (int) config('agente.plazo_turno_s', 210),
         ));
     }
 
