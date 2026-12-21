@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Application\Agente\Agente;
 use App\Application\Agente\Modelo\Bloque;
 use App\Application\Agente\Modelo\BloqueTexto;
+use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Agente\Modelo\ResultadoHerramienta;
 use App\Application\Agente\Modelo\Rol;
 use App\Application\Agente\Modelo\SolicitudModelo;
@@ -60,7 +61,7 @@ final class EscenarioAgente
 
         Carbon::setTestNow(Carbon::parse(self::AHORA, 'UTC'));
 
-        app()->instance(\App\Application\Agente\Modelo\ModeloLenguaje::class, $e->modelo);
+        app()->instance(ModeloLenguaje::class, $e->modelo);
         app()->instance(SistemaFuente::class, $e->fuente);
         app()->instance(ClockInterface::class, $e->reloj);
         app()->instance(CanalMensajeria::class, $e->canal);

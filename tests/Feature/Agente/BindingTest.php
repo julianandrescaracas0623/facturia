@@ -9,6 +9,7 @@ use App\Infrastructure\Llm\FakeModeloLenguaje;
 use App\Jobs\ProcesarMensajeJob;
 use App\Providers\AgenteServiceProvider;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Tests\Support\EscenarioAgente;
 
 /** Simula el entorno/config: olvida lo ligado y vuelve a registrar el provider. */
 function religarAgente(?string $modelo, ?string $entorno = null): void
@@ -46,7 +47,7 @@ it('RF-06.6 no resuelve un prompt de versión inválida ni inexistente (falla ce
     config(['agente.prompt_version' => $version]);
     unset(app()[PromptSistema::class]);
 
-    expect(fn () => app(PromptSistema::class)->contenido())->toThrow(Throwable::class);
+    expect(fn () => app(PromptSistema::class)->contenido())->toThrow(RuntimeException::class);
 })->with(['recorrido de ruta' => ['../../.env'], 'inexistente' => ['v999'], 'vacía' => ['']]);
 
 it('RF-06.6 el prompt v1 contiene ambos marcadores', function () {
@@ -56,7 +57,7 @@ it('RF-06.6 el prompt v1 contiene ambos marcadores', function () {
 });
 
 it('RF-06.11 el job tiene timeout de 300 s y la cola reintenta después', function () {
-    expect((new ProcesarMensajeJob(Tests\Support\EscenarioAgente::mensaje()))->timeout)->toBe(300)
+    expect((new ProcesarMensajeJob(EscenarioAgente::mensaje()))->timeout)->toBe(300)
         ->and(config('queue.connections.database.retry_after'))->toBeGreaterThan(300)
         ->and(config('queue.connections.redis.retry_after'))->toBeGreaterThan(300);
 });

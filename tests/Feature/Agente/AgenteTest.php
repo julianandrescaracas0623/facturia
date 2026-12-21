@@ -1,17 +1,21 @@
 <?php
 
+use App\Application\Agente\Agente;
 use App\Application\Agente\Marcadores;
 use App\Application\Agente\Modelo\BloqueTexto;
 use App\Application\Agente\Modelo\LlamadaHerramienta;
 use App\Application\Agente\Modelo\ModeloNoDisponible;
 use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Agente\Modelo\RespuestaModelo;
+use App\Application\Agente\Modelo\SolicitudModelo;
+use App\Application\Canal\Respondedor;
 use App\Application\Canal\TipoMensaje;
 use App\Domain\Compartido\Dinero;
 use App\Domain\Facturacion\EstadoCuv;
 use App\Models\TurnoConversacion;
 use Illuminate\Support\Facades\Log;
 use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Tests\Support\EscenarioAgente;
 use Tests\Support\Sintetico;
 
@@ -366,7 +370,7 @@ it('soporte: ModeloNoDisponible no encadena la excepción original', function ()
     $e->modelo->fallar();
 
     try {
-        $e->modelo->responder(new App\Application\Agente\Modelo\SolicitudModelo('s', [], []));
+        $e->modelo->responder(new SolicitudModelo('s', [], []));
         $this->fail('Debió lanzar ModeloNoDisponible');
     } catch (ModeloNoDisponible $ex) {
         expect($ex->getPrevious())->toBeNull();
@@ -390,10 +394,10 @@ it('soporte: los logs del agente solo llevan metadatos', function () {
         }
     };
     Log::swap($espia);
-    app()->instance(Psr\Log\LoggerInterface::class, $espia);
+    app()->instance(LoggerInterface::class, $espia);
     app()->instance('log', $espia);
-    app()->forgetInstance(App\Application\Agente\Agente::class);
-    app()->instance(App\Application\Canal\Respondedor::class, app(App\Application\Agente\Agente::class));
+    app()->forgetInstance(Agente::class);
+    app()->instance(Respondedor::class, app(Agente::class));
 
     $e->fake->conPendientes(Sintetico::pendiente('REF-001', Sintetico::eps('EPS-ZZ', 'Nombre secreto de EPS')));
     $e->modelo->llamarHerramienta('pendientes_por_facturar', ['codigo_eps' => 'EPS-ZZ'])->responderTexto('respuesta secreta abc');

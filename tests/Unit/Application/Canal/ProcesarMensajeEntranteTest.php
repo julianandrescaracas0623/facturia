@@ -3,6 +3,7 @@
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\ArchivoDeclarado;
 use App\Application\Canal\Canal;
+use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
 use App\Application\Canal\MensajeEntrante;
 use App\Application\Canal\ReferenciaArchivo;
@@ -207,7 +208,7 @@ it('RF-06.11 marca la entrega solo después de enviar el texto', function () {
 it('RF-06.11 no marca la entrega si el envío falla', function () {
     $accion = accion([['telegram', '900001']], $canal, $respondedor, $logger);
     // CanalEnMemoria es final: se usa un canal propio que lanza al enviar.
-    $canalQueFalla = new class implements App\Application\Canal\CanalMensajeria
+    $canalQueFalla = new class implements CanalMensajeria
     {
         public function canal(): Canal
         {

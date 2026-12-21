@@ -1,12 +1,17 @@
 <?php
 
 use App\Application\Actions\ListarPendientesFacturar;
+use App\Application\Agente\Agente;
+use App\Application\Agente\Herramientas\Herramienta;
+use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\CanalMensajeria;
 use App\Domain\Compartido\Dinero;
 use App\Infrastructure\Canal\CanalEnMemoria;
 use App\Infrastructure\Canal\Telegram\CanalTelegram;
+use App\Infrastructure\Llm\FakeModeloLenguaje;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
+use App\Providers\AgenteServiceProvider;
 use App\Providers\CanalServiceProvider;
 use App\Providers\SistemaFuenteServiceProvider;
 
@@ -58,11 +63,11 @@ arch('RF-17.7 CanalEnMemoria solo se usa en el provider del canal')
 
 // Guarda propia del motor del agente (T2): sin ella, las reglas pasarían por vacías.
 it('RF-06.5 las clases del agente existen (las reglas arch del agente no son vacías)', function () {
-    expect(class_exists(\App\Application\Agente\Agente::class))->toBeTrue()
-        ->and(interface_exists(\App\Application\Agente\Modelo\ModeloLenguaje::class))->toBeTrue()
-        ->and(interface_exists(\App\Application\Agente\Herramientas\Herramienta::class))->toBeTrue()
-        ->and(class_exists(\App\Infrastructure\Llm\FakeModeloLenguaje::class))->toBeTrue()
-        ->and(class_exists(\App\Providers\AgenteServiceProvider::class))->toBeTrue();
+    expect(class_exists(Agente::class))->toBeTrue()
+        ->and(interface_exists(ModeloLenguaje::class))->toBeTrue()
+        ->and(interface_exists(Herramienta::class))->toBeTrue()
+        ->and(class_exists(FakeModeloLenguaje::class))->toBeTrue()
+        ->and(class_exists(AgenteServiceProvider::class))->toBeTrue();
 });
 
 arch('RF-06.5 Application\Agente no depende de Laravel, Infrastructure ni SDK')
@@ -70,9 +75,9 @@ arch('RF-06.5 Application\Agente no depende de Laravel, Infrastructure ni SDK')
     ->not->toUse(['Illuminate', 'App\Infrastructure', 'Anthropic']);
 
 arch('RF-06.5 las herramientas solo se usan dentro del agente y su provider')
-    ->expect(\App\Application\Agente\Herramientas\Herramienta::class)
-    ->toOnlyBeUsedIn(['App\Application\Agente', \App\Providers\AgenteServiceProvider::class]);
+    ->expect(Herramienta::class)
+    ->toOnlyBeUsedIn(['App\Application\Agente', AgenteServiceProvider::class]);
 
 arch('RF-06.5 el modelo falso solo se usa en el provider del agente')
-    ->expect(\App\Infrastructure\Llm\FakeModeloLenguaje::class)
-    ->toOnlyBeUsedIn([\App\Providers\AgenteServiceProvider::class]);
+    ->expect(FakeModeloLenguaje::class)
+    ->toOnlyBeUsedIn([AgenteServiceProvider::class]);

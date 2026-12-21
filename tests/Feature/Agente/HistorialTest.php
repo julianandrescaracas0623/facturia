@@ -1,14 +1,16 @@
 <?php
 
+use App\Application\Agente\Agente;
 use App\Application\Agente\Modelo\BloqueTexto;
 use App\Application\Agente\Modelo\ModeloLenguaje;
+use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Agente\Modelo\RespuestaModelo;
 use App\Application\Agente\Modelo\SolicitudModelo;
-use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\Canal;
 use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ReferenciaArchivo;
+use App\Application\Canal\Respondedor;
 use App\Jobs\ProcesarMensajeJob;
 use App\Models\TurnoConversacion;
 use Illuminate\Support\Carbon;
@@ -21,11 +23,12 @@ function sembrarTurno(string $pregunta, string $respuesta, int $haceMin, bool $e
 {
     static $n = 0;
     $creado = Carbon::parse(EscenarioAgente::AHORA, 'UTC')->subMinutes($haceMin);
+    $id = $idMensaje ?? 'seed-'.++$n; // fuera de la arrow fn: esta captura $n por valor
 
     return TurnoConversacion::unguarded(fn () => TurnoConversacion::create([
         'canal' => $canal,
         'identidad' => $identidad,
-        'id_mensaje' => $idMensaje ?? 'seed-'.++$n,
+        'id_mensaje' => $id,
         'pregunta' => $pregunta,
         'respuesta' => $respuesta,
         'entregada_en' => $entregado ? $creado : null,
@@ -117,8 +120,8 @@ it('RF-06.11 no vuelve a llamar al LLM ante un reintento del mismo mensaje', fun
             return new RespuestaModelo([new BloqueTexto('respuesta perdedora')], MotivoParada::FinTurno);
         }
     });
-    app()->forgetInstance(App\Application\Agente\Agente::class);
-    app()->instance(App\Application\Canal\Respondedor::class, app(App\Application\Agente\Agente::class));
+    app()->forgetInstance(Agente::class);
+    app()->instance(Respondedor::class, app(Agente::class));
 
     $e->procesar($mensaje);
 
