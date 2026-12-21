@@ -140,6 +140,13 @@ son de diseño, no opcionales.
 - **Inyección de instrucciones:** el texto que viene de la fuente o de la base
   de conocimiento se entrega delimitado como dato (RF-06.8); aunque el LLM fuera
   manipulado, no puede escribir sin confirmación humana.
+- **Riesgo residual del enmascarado (RF-16.15, RF-11.7):** los patrones detectan
+  números de documento o historia clínica con indicador (CC, TI, HC…) o de 6 a 12
+  dígitos seguidos; no detectan nombres propios escritos por el usuario ni números
+  con puntos y sin indicador. Se ajustan por PR cuando se conozca el formato real
+  de ihcehub (P-01).
+- **Historial:** cifrado en reposo, solo texto ya filtrado, se purga a los 60 min
+  (RF-06.13/.14, ADR 0010).
 
 ## Conector a ihcehub
 
