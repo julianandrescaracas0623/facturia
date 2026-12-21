@@ -1,6 +1,6 @@
 # ADR 0010 — Motor del agente Radi: puerto `ModeloLenguaje`, bucle de *tool-calling*, historial e idempotencia
 
-- **Estado:** Propuesta (T2 de `docs/plans/fase-1.md`). La sección
+- **Estado:** Aceptada (T2 de `docs/plans/fase-1.md`, revisión 2026-12-20). La sección
   "Adaptador del proveedor" se completa en T3 (SDK oficial vs HTTP, modelo,
   *thinking* adaptativo, *prompt caching*); nada de lo decidido aquí depende de
   esa elección.
@@ -64,7 +64,9 @@ interface ModeloLenguaje
 
 **Doble:** `App\Infrastructure\Llm\FakeModeloLenguaje`, programable por guion
 (`responderTexto()`, `llamarHerramienta()`, `fallar()`, `responder(RespuestaModelo)`),
-graba cada `SolicitudModelo` recibida para las aserciones. Guion agotado →
+graba cada `SolicitudModelo` recibida para las aserciones. `responder()` tiene
+doble papel: con `SolicitudModelo` es el puerto; con `RespuestaModelo` agrega
+esa respuesta al guion (para respuestas con varios bloques). Guion agotado →
 `LogicException` (error de la prueba, no `ModeloNoDisponible`). Sin guion en
 `local` responde un texto fijo "[modelo falso]".
 
@@ -104,7 +106,8 @@ Por cada mensaje de texto autorizado:
      con `agente.mensajes.fuente_no_disponible`, sin datos parciales (RF-00.2;
      el botón "Reintentar" llega en T4, RF-00.6).
 5. Tope alcanzado sin respuesta final → `agente.mensajes.sin_respuesta`
-   (RF-06.12 propuesto).
+   (RF-06.12). Si la última vuelta permitida pide herramientas, **no se
+   ejecutan** (nadie leería el resultado): se responde `sin_respuesta`.
 
 El LLM nunca ejecuta: el motor ejecuta solo herramientas del catálogo, todas de
 lectura. Cualquier otra excepción se propaga (el job la registra sin contenido
@@ -161,19 +164,26 @@ debilitar por `.env`), reemplazo por `‹dato oculto›`:
   opcionales) precedida de un indicador de documento o historia: `CC`, `C.C.`,
   `cédula`, `TI`, `CE`, `PA`, `RC`, `NUIP`, `documento`, `doc`, `identificación`,
   `HC`, `H.C.`, `historia (clínica)` (sin distinguir mayúsculas ni tildes);
-- (b) secuencia de 6–12 dígitos **sin separadores** no precedida de `$`.
+- (b) secuencia de 6–12 dígitos **sin separadores** no precedida de `$`, de
+  letra ni de dígito (así "FE100200300" o "EPS001" no se tocan; "CC1234567890"
+  sí, por la regla (a)).
 
 Uso:
 - **Entrada (RF-16.15):** todo texto del usuario antes de construir la
   solicitud. Lo que se guarda en historial ya va enmascarado.
 - **Salida (RF-11.7):** todo texto del LLM antes de enviarlo, con una lista de
   **permitidos** = identificadores (`numero`, `referencia`) devueltos por las
-  herramientas en ese turno, para no tapar números de factura legítimos. El
-  prompt pide montos con `$` y separador de miles, que la regla (b) no toca.
+  herramientas en ese turno (comparados solo por sus dígitos), para no tapar
+  números de factura legítimos. El prompt pide montos con `$` y separador de
+  miles, que la regla (b) no toca.
+- **Reenvío por reintento (RF-06.11):** se envía el texto guardado, que ya pasó
+  el filtro de salida; **no se refiltra** (se perdería la lista de permitidos
+  del turno original y se taparían números de factura legítimos).
 
 Límites conocidos (aceptados, ver Consecuencias): los nombres propios no se
 detectan; un número de documento escrito con puntos y sin indicador ("1.234.567")
-no se enmascara (es indistinguible de un monto); un número de factura
+no se enmascara (es indistinguible de un monto); un número pegado a letras sin
+indicador conocido ("ID1234567890") no se enmascara; un número de factura
 puramente numérico escrito por el usuario sí se enmascara.
 
 ### 7. Historial de conversación
@@ -190,6 +200,9 @@ puramente numérico escrito por el usuario sí se enmascara.
   turno, así el LLM no responde con cifras viejas sin hora de consulta
   (RF-06.1, RF-00.4). Tampoco se guardan los turnos con respuesta fija de
   error (RF-06.9, fuente caída, sin respuesta) para no contaminar el contexto.
+  Los **rechazos** RN-08 (RF-06.4) y de cierre clínico (RF-03.4) **sí** se
+  guardan: son respuestas legítimas, dan contexto a la conversación y quedan
+  cubiertos por la idempotencia del punto 8.
 - **Cuánto:** los últimos `agente.historial.intercambios_max` = **5**
   intercambios entregados (10 mensajes) de la misma (canal, identidad), con
   antigüedad menor a `agente.historial.vigencia_min` = **60** min.

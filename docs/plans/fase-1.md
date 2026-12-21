@@ -523,8 +523,9 @@ Pruebas de soporte sin ID nuevo:
 1. **RN-07 / RF-06.7:** claves en lista blanca en cada resultado; ningún
    campo de entidad se serializa por reflexión o `toArray` genérico; texto del
    usuario enmascarado antes de construir la solicitud y antes de guardarse.
-2. **RF-11.7:** filtro de salida siempre aplicado (incluido el reenvío por
-   reintento) y lista de permitidos limitada a identificadores del mismo turno.
+2. **RF-11.7:** filtro de salida siempre aplicado antes de guardar y enviar; el
+   reenvío por reintento usa el texto guardado ya filtrado, sin refiltrar (ADR
+   0010 punto 6); lista de permitidos limitada a identificadores del mismo turno.
 3. **Riesgo residual de nombres propios** documentado en `docs/security.md`
    (el enmascarado no los detecta).
 4. **Lista cerrada:** catálogo enumerado en código; nombres desconocidos y
