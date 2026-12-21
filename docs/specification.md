@@ -194,6 +194,8 @@ motor se lee "identidad de canal".
 - **RF-11.8** Cuando un reporte Excel esté listo, el sistema deberá enviarlo como documento adjunto únicamente al chat privado autorizado que lo pidió (RN-07, RF-14). *(motor)*
 - **RF-11.9** Si un mensaje autorizado no es de texto, nota de voz (`voice`), foto (`photo`) ni documento (`document`) con extensión `.pdf`, `.xlsx` o `.csv`, entonces el sistema deberá responder con los tipos de mensaje aceptados sin descargar el archivo. (ADR 0008; `.xls` y `.xlsm` no se aceptan) *(motor)*
 - **RF-11.10** El sistema deberá excluir de logs y bitácora la URL de descarga de archivos de Telegram (contiene el token del bot). *(adaptador Telegram)*
+- **RF-11.11** Si llega una actualización de Telegram con un `update_id` ya recibido, entonces el sistema deberá descartarla sin procesarla de nuevo. *(adaptador Telegram)*
+- **RF-11.12** Cuando llegue una actualización válida al webhook, el sistema deberá responder 200 y encolar su procesamiento, sin procesarla dentro de la petición. *(adaptador Telegram)*
 
 **RF-12 Panel web administrativo** (ADR 0005)
 - **RF-12.1** Cuando un usuario no autenticado acceda a cualquier página del panel, el sistema deberá redirigirlo al inicio de sesión.

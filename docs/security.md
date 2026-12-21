@@ -66,6 +66,11 @@ son de diseño, no opcionales.
 - Webhook con secreto (`X-Telegram-Bot-Api-Secret-Token`); se rechaza lo demás.
 - Lista blanca de `chat_id`, solo chats privados; intentos ajenos se registran
   sin contenido y no reciben respuesta con datos.
+- Retención: el log `seguridad` (`storage/logs/seguridad.log`) guarda 90 días
+  (`LOG_SEGURIDAD_DAYS`) y luego rota; contiene el `chat.id` de extraños, dato
+  personal no sensible (Ley 1581 de 2012), por eso no se conserva más.
+- Throttle: por IP solo sin secreto válido; con secreto, por `chat.id`. La lista
+  blanca se consulta antes de encolar (y otra vez al procesar).
 - `callback_data` lleva solo un identificador opaco de la propuesta.
 - Los chats de Telegram no tienen cifrado de extremo a extremo: por eso el
   principio 7.

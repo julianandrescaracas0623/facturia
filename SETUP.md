@@ -91,9 +91,26 @@ php artisan serve
 ## Variables de entorno del conector (Fase 0)
 
 ```
-SVV_BASE_URL=
-SVV_USER=
-SVV_PASS=          # o SVV_TOKEN
+SISTEMA_FUENTE_URL=
+SISTEMA_FUENTE_USUARIO=
+SISTEMA_FUENTE_CLAVE=
 ```
 
 Nunca se escriben en código ni se suben al repositorio.
+
+## Despliegue en producción (VPS)
+
+- `.env` de producción: `APP_ENV=production`, `APP_DEBUG=false` (con `true` las
+  páginas de error exponen configuración y trazas) y `LOG_LEVEL=info` (sin
+  `debug` en producción).
+- `php.ini`: `zend.exception_ignore_args=On`, para que las trazas de excepción
+  no incluyan argumentos (podrían llevar tokens o datos de pacientes).
+- **Proxies de confianza (`trustProxies`)**: el throttle del webhook sin secreto
+  válido limita por IP (`$request->ip()`). Si el VPS pone delante un proxy
+  inverso o CDN (Nginx, Cloudflare…), configura en `bootstrap/app.php`
+  `$middleware->trustProxies(at: [...])` con las IP de **ese** proxy. Sin esto
+  todas las peticiones parecen venir del proxy y comparten un único cupo; con
+  `at: '*'` cualquiera podría falsear `X-Forwarded-For` y evadir el límite.
+- Los límites del webhook se ajustan en `config/canal.php`
+  (`webhook_por_minuto` por IP sin secreto, `webhook_por_identidad_por_minuto`
+  por `chat.id` con secreto válido).
