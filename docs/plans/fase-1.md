@@ -1053,7 +1053,7 @@ Pruebas de soporte sin ID nuevo:
 
 - `database/migrations/xxxx_create_reintentos_pendientes_table.php` — `canal`,
   `identidad`, `token_hash` (char 64, único), `pregunta` (text, cast
-  `encrypted`), `id_mensaje_origen`, `expira_en`, `usado_en`, `pulsacion_id`,
+  `encrypted`), `expira_en`, `usado_en`, `pulsacion_id`,
   `anulado_en` (nullables), timestamps; índice (canal, identidad).
 - `app/Models/ReintentoPendiente.php` — `Prunable` (vencidos hace más de
   `vigencia_min`); `model:prune` en `routes/console.php` junto al del historial.

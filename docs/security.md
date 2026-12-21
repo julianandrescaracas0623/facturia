@@ -232,3 +232,11 @@ son de diseño, no opcionales.
   cuando se mida la carga real de ihcehub: hoy 8 llamadas × 31 días = 248 días.
 - Si cambia `sistema_fuente.rango_max_dias`, actualizar también el "31" del
   prompt `sistema-v2.md` en el mismo PR.
+
+### Botón Reintentar: riesgos aceptados (revisión T4b, 2026-12-21)
+- Carrera "solo vale el último": si llega un mensaje nuevo mientras el job del
+  anterior sigue con la fuente caída, ese job puede ofrecer después un botón
+  para la pregunta vieja. Impacto mínimo (misma persona, pregunta ya
+  enmascarada, exige pulsación). Aceptado; revisar si se agregan escrituras.
+- No se guarda `id_mensaje_origen`: el `idMensaje` sintético del reproceso se
+  deriva del hash del token (`reintento:<hash32>`).
