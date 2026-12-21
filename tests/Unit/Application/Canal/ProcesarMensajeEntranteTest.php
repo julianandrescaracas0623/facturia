@@ -3,6 +3,7 @@
 use App\Application\Canal\Actions\ProcesarMensajeEntrante;
 use App\Application\Canal\ArchivoDeclarado;
 use App\Application\Canal\Canal;
+use App\Application\Canal\CanalMensajeria;
 use App\Application\Canal\ListaBlanca;
 use App\Application\Canal\MensajeEntrante;
 use App\Application\Canal\ReferenciaArchivo;
@@ -32,11 +33,23 @@ function respondedorEspia(): object
         /** @var list<MensajeEntrante> */
         public array $recibidos = [];
 
-        public function responder(MensajeEntrante $mensaje): string
+        /** @var list<array{mensaje: MensajeEntrante, enviadosAntes: int}> */
+        public array $entregadas = [];
+
+        public ?string $respuesta = 'respuesta fija';
+
+        public ?CanalEnMemoria $canal = null;
+
+        public function responder(MensajeEntrante $mensaje): ?string
         {
             $this->recibidos[] = $mensaje;
 
-            return 'respuesta fija';
+            return $this->respuesta;
+        }
+
+        public function marcarEntregada(MensajeEntrante $mensaje): void
+        {
+            $this->entregadas[] = ['mensaje' => $mensaje, 'enviadosAntes' => count($this->canal?->enviados() ?? [])];
         }
     };
 }
@@ -79,6 +92,7 @@ function accion(array $autorizados, ?CanalEnMemoria &$canal = null, ?object &$re
     $canal = new CanalEnMemoria(Canal::Telegram);
     $respondedor = respondedorEspia();
     $logger = loggerEspia();
+    $respondedor->canal = $canal;
 
     return new ProcesarMensajeEntrante(
         listaBlanca: listaBlanca($autorizados),
@@ -169,3 +183,47 @@ it('RF-11.9 entrega al respondedor los tipos aceptados', function (TipoMensaje $
     'b.xlsx' => [TipoMensaje::Documento, 'b.xlsx'],
     'c.csv' => [TipoMensaje::Documento, 'c.csv'],
 ]);
+
+it('RF-06.11 no envía nada ni marca entrega cuando el respondedor devuelve null', function () {
+    $accion = accion([['telegram', '900001']], $canal, $respondedor, $logger);
+    $respondedor->respuesta = null;
+
+    $accion(mensaje());
+
+    expect($respondedor->recibidos)->toHaveCount(1)
+        ->and($canal->enviados())->toBe([])
+        ->and($respondedor->entregadas)->toBe([]);
+});
+
+it('RF-06.11 marca la entrega solo después de enviar el texto', function () {
+    $accion = accion([['telegram', '900001']], $canal, $respondedor, $logger);
+
+    $accion(mensaje());
+
+    expect($canal->enviados())->toHaveCount(1)
+        ->and($respondedor->entregadas)->toHaveCount(1)
+        ->and($respondedor->entregadas[0]['enviadosAntes'])->toBe(1);
+});
+
+it('RF-06.11 no marca la entrega si el envío falla', function () {
+    $accion = accion([['telegram', '900001']], $canal, $respondedor, $logger);
+    // CanalEnMemoria es final: se usa un canal propio que lanza al enviar.
+    $canalQueFalla = new class implements CanalMensajeria
+    {
+        public function canal(): Canal
+        {
+            return Canal::Telegram;
+        }
+
+        public function enviarTexto(string $identidad, string $texto): void
+        {
+            throw new RuntimeException('Telegram caído');
+        }
+
+        public function descargar(ReferenciaArchivo $referencia, string $rutaDestino): void {}
+    };
+    $accion = new ProcesarMensajeEntrante(listaBlanca([['telegram', '900001']]), $canalQueFalla, $respondedor, loggerEspia());
+
+    expect(fn () => $accion(mensaje()))->toThrow(RuntimeException::class)
+        ->and($respondedor->entregadas)->toBe([]);
+});

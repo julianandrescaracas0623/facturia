@@ -45,7 +45,15 @@ final readonly class ProcesarMensajeEntrante
             return;
         }
 
-        // (3) Motor de respuesta.
-        $this->canal->enviarTexto($mensaje->identidad, $this->respondedor->responder($mensaje));
+        // (3) Motor de respuesta. null = nada que enviar (ya entregado o
+        // reclamado por otra ejecución, RF-06.11). La entrega se marca solo
+        // después de enviar con éxito: si el envío falla, el reintento reenvía.
+        $respuesta = $this->respondedor->responder($mensaje);
+        if ($respuesta === null) {
+            return;
+        }
+
+        $this->canal->enviarTexto($mensaje->identidad, $respuesta);
+        $this->respondedor->marcarEntregada($mensaje);
     }
 }

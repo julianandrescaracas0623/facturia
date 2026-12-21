@@ -91,12 +91,14 @@ it('RF-11.12 responde 200 y encola el procesamiento cifrado', function () {
     {
         public int $llamadas = 0;
 
-        public function responder(MensajeEntrante $mensaje): string
+        public function responder(MensajeEntrante $mensaje): ?string
         {
             $this->llamadas++;
 
             return 'x';
         }
+
+        public function marcarEntregada(MensajeEntrante $mensaje): void {}
     };
     app()->instance(Respondedor::class, $respondedor);
 

@@ -140,6 +140,33 @@ son de diseño, no opcionales.
 - **Inyección de instrucciones:** el texto que viene de la fuente o de la base
   de conocimiento se entrega delimitado como dato (RF-06.8); aunque el LLM fuera
   manipulado, no puede escribir sin confirmación humana.
+- **Riesgo residual del enmascarado (RF-16.15, RF-11.7):** los patrones detectan
+  números de documento o historia clínica con indicador (CC, TI, ID, HC,
+  pasaporte, "identificado con", "tarjeta de identidad"…, admitiendo hasta 4
+  palabras cortas entre indicador y número y listas cortas tras él), números con
+  agrupación de miles tipo cédula no precedidos de "$" y de 6 a 12 dígitos
+  seguidos. No detectan nombres propios escritos por el usuario ni números
+  pegados a letras sin indicador conocido. Patrones acotados (sin ReDoS, con
+  prueba de rendimiento). Se ajustan por PR cuando se conozca el formato real
+  de ihcehub (P-01).
+- **Topes por turno:** `agente.max_iteraciones` llamadas al LLM y
+  `agente.max_llamadas_herramienta` llamadas a herramienta distintas (las
+  idénticas se deduplican); al excederse se responde sin datos parciales
+  (RF-06.12). Cada cadena de la fuente se sanea (UTF-8 inválido) y se trunca a
+  200 caracteres, y los grupos por resultado se acotan
+  (`agente.herramientas.max_grupos`). Una excepción inesperada se registra solo
+  con metadatos (clase, archivo, línea) y el usuario recibe el mensaje genérico.
+- **Inyección persistente vía historial (pendiente, revisar en Fase 3):** las
+  respuestas guardadas en el historial vuelven al LLM en turnos siguientes; un
+  texto hostil de la fuente que el LLM haya repetido podría reinyectarse dentro
+  de la vigencia (60 min). Mitigado por la lista cerrada de herramientas de solo
+  lectura y la confirmación humana; revisar al introducir escrituras (Fase 3).
+- **`referencia` como identificador permitido:** el filtro de salida no tapa los
+  valores de `numero` y `referencia` devueltos en el turno. En el PR del
+  conector real (P-01) se debe verificar que `referencia` nunca sea un documento
+  ni una historia clínica del paciente (condición del ADR 0004).
+- **Historial:** cifrado en reposo, solo texto ya filtrado, se purga a los 60 min
+  (RF-06.13/.14, ADR 0010).
 
 ## Conector a ihcehub
 

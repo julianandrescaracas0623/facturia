@@ -13,8 +13,8 @@ use App\Application\Canal\TipoMensaje;
 /**
  * Traduce un `update` de la Bot API a MensajeEntrante (RF-17.4).
  *
- * Solo `message` de chats privados y de personas: ediciones, canales, bots y
- * demás tipos de actualización devuelven null.
+ * Solo `message` de chats privados y de personas, con `message_id`: ediciones,
+ * canales, bots y demás tipos de actualización devuelven null.
  */
 final class NormalizadorTelegram
 {
@@ -35,6 +35,12 @@ final class NormalizadorTelegram
             return null;
         }
 
+        // Sin message_id no hay idempotencia por mensaje (RF-06.11): se descarta.
+        $idMensaje = $mensaje['message_id'] ?? null;
+        if (! is_int($idMensaje) && ! (is_string($idMensaje) && $idMensaje !== '')) {
+            return null;
+        }
+
         [$tipo, $archivo, $referencia] = $this->clasificar($mensaje);
 
         return new MensajeEntrante(
@@ -44,7 +50,7 @@ final class NormalizadorTelegram
             texto: $this->texto($mensaje),
             archivo: $archivo,
             referencia: $referencia,
-            idMensaje: (string) ($mensaje['message_id'] ?? ''),
+            idMensaje: (string) $idMensaje,
         );
     }
 

@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => env('APP_TIMEZONE', 'UTC'),
+    'timezone' => 'UTC', // Almacenamiento siempre en UTC; la zona de presentación es agente.zona_horaria (ADR 0004).
 
     /*
     |--------------------------------------------------------------------------

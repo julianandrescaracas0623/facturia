@@ -156,6 +156,11 @@ el cierre automático, que salió del alcance.
 - **RF-06.7** El sistema deberá excluir de todo dato enviado al proveedor LLM el nombre, el documento de identidad y el número de historia clínica del paciente (RN-07). *(Excepción: las fotos y los PDF que envía el usuario van tal cual, riesgo aceptado en RN-07; el texto escrito o transcrito del usuario se filtra según RF-16.15 y las hojas de cálculo según RF-16.26.)*
 - **RF-06.8** Cuando una herramienta devuelva texto libre proveniente de la fuente, el sistema deberá entregarlo al LLM delimitado como dato y no como instrucción.
 - **RF-06.9** Si el proveedor LLM no está disponible, entonces el sistema deberá informar un error recuperable sin ejecutar ninguna acción.
+- **RF-06.10** Cuando el sistema envíe un mensaje del usuario al LLM, el sistema deberá incluir como historial solo los últimos `agente.historial.intercambios_max` intercambios entregados de la misma identidad de canal con antigüedad menor a `agente.historial.vigencia_min` minutos, sin resultados de herramientas.
+- **RF-06.11** Si llega un mensaje cuyo par (identidad de canal, identificador de mensaje) ya tiene una respuesta registrada, entonces el sistema deberá reenviar esa respuesta sin invocar al LLM, o descartarlo si ya fue entregada.
+- **RF-06.12** Si el agente agota `agente.max_iteraciones` llamadas al LLM sin una respuesta final, entonces el sistema deberá responder que no pudo completar la consulta, sin datos parciales.
+- **RF-06.13** El sistema deberá guardar cifrado en reposo el texto del historial de conversación.
+- **RF-06.14** Cuando un intercambio del historial supere `agente.historial.vigencia_min` minutos, el sistema deberá eliminarlo.
 
 **RF-07 Cerrar consultas completas — RETIRADO**
 
