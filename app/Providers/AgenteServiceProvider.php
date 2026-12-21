@@ -81,6 +81,8 @@ final class AgenteServiceProvider extends ServiceProvider
             vigenciaMin: (int) config('agente.historial.vigencia_min', 60),
             maxDetalle: (int) config('agente.herramientas.max_detalle', 50),
             zonaHoraria: (string) config('agente.zona_horaria', 'America/Bogota'),
+            maxLlamadasHerramienta: (int) config('agente.max_llamadas_herramienta', 8),
+            maxGrupos: (int) config('agente.herramientas.max_grupos', 30),
         ));
     }
 

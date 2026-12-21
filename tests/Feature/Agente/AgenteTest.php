@@ -4,12 +4,14 @@ use App\Application\Agente\Agente;
 use App\Application\Agente\Marcadores;
 use App\Application\Agente\Modelo\BloqueTexto;
 use App\Application\Agente\Modelo\LlamadaHerramienta;
+use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Agente\Modelo\ModeloNoDisponible;
 use App\Application\Agente\Modelo\MotivoParada;
 use App\Application\Agente\Modelo\RespuestaModelo;
 use App\Application\Agente\Modelo\SolicitudModelo;
 use App\Application\Canal\Respondedor;
 use App\Application\Canal\TipoMensaje;
+use App\Application\SistemaFuente\SistemaFuente;
 use App\Domain\Compartido\Dinero;
 use App\Domain\Facturacion\EstadoCuv;
 use App\Models\TurnoConversacion;
@@ -23,7 +25,7 @@ use Tests\Support\Sintetico;
 const CLAVES_PERMITIDAS = [
     'consultado_en', 'grupos', 'consultas', 'eps_codigo', 'eps_nombre', 'cantidad',
     'total_centavos', 'total_texto', 'detalle', 'detalle_truncado',
-    'referencia', 'numero', 'fecha', 'valor_centavos', 'valor_texto',
+    'referencia', 'numero', 'fecha', 'valor_centavos', 'valor_texto', 'grupos_truncados',
 ];
 
 function claves(mixed $valor): array
@@ -408,3 +410,155 @@ it('soporte: los logs del agente solo llevan metadatos', function () {
     expect($log)->not->toContain('consulta secreta xyz')->not->toContain('respuesta secreta abc')
         ->not->toContain('Nombre secreto de EPS')->not->toContain('REF-001');
 });
+
+it('RF-06.12 soporte: cierra sin respuesta al exceder el tope de llamadas a herramienta sin ejecutar las sobrantes', function () {
+    $e = EscenarioAgente::crear();
+    cargarPendientes($e);
+    $llamadas = [];
+    for ($i = 1; $i <= 9; $i++) {
+        $llamadas[] = new LlamadaHerramienta("t{$i}", 'pendientes_por_facturar', ['codigo_eps' => "EPS-{$i}"]);
+    }
+    $e->modelo->responder(new RespuestaModelo($llamadas, MotivoParada::UsoHerramienta));
+
+    $e->enviar('pendientes de todas');
+
+    expect(config('agente.max_llamadas_herramienta'))->toBe(8)
+        ->and($e->textosEnviados())->toBe([config('agente.mensajes.sin_respuesta')])
+        ->and($e->fuente->lecturas)->toBeLessThanOrEqual(8)
+        ->and($e->modelo->solicitudes())->toHaveCount(1)
+        ->and(TurnoConversacion::count())->toBe(0);
+});
+
+it('RF-06.12 soporte: el tope de llamadas a herramienta se cuenta en todo el turno', function () {
+    $e = EscenarioAgente::crear();
+    cargarPendientes($e);
+    config(['agente.max_llamadas_herramienta' => 2]);
+    app()->forgetInstance(Agente::class);
+    app()->instance(Respondedor::class, app(Agente::class));
+    $e->modelo->llamarHerramienta('pendientes_por_facturar')
+        ->llamarHerramienta('consultas_abiertas')
+        ->llamarHerramienta('facturas_sin_cuv')
+        ->responderTexto('no debería llegar');
+
+    $e->enviar('resumen');
+
+    expect($e->textosEnviados())->toBe([config('agente.mensajes.sin_respuesta')])
+        ->and($e->fuente->lecturas)->toBe(2)
+        ->and($e->modelo->solicitudes())->toHaveCount(3);
+});
+
+it('RF-06.12 soporte: deduplica llamadas idénticas en el turno sin consultar de nuevo la fuente', function () {
+    $e = EscenarioAgente::crear();
+    cargarPendientes($e);
+    $e->modelo->responder(new RespuestaModelo([
+        new LlamadaHerramienta('t1', 'pendientes_por_facturar', ['codigo_eps' => 'EPS-A']),
+        new LlamadaHerramienta('t2', 'pendientes_por_facturar', ['codigo_eps' => 'EPS-A']),
+    ], MotivoParada::UsoHerramienta));
+    $e->modelo->llamarHerramienta('pendientes_por_facturar', ['codigo_eps' => 'EPS-A'])->responderTexto('Hay 2 pendientes.');
+
+    $e->enviar('pendientes de EPS-A');
+
+    $resultados = EscenarioAgente::resultadosDe($e->modelo->solicitudes()[2]);
+    expect($e->fuente->lecturas)->toBe(1)
+        ->and($resultados)->toHaveCount(3)
+        ->and(array_map(fn ($r) => $r->idLlamada, $resultados))->toBe(['t1', 't2', 'llamada-1'])
+        ->and($resultados[1]->contenido)->toBe($resultados[0]->contenido)
+        ->and($resultados[2]->contenido)->toBe($resultados[0]->contenido)
+        ->and($e->ultimoEnviado())->toContain('Hay 2 pendientes.');
+});
+
+it('RF-06.8 soporte: el turno responde normal con texto no UTF-8 y cadenas enormes de la fuente', function () {
+    $e = EscenarioAgente::crear();
+    $e->fake->conPendientes(
+        Sintetico::pendiente('REF-'.str_repeat('X', 100_000), Sintetico::eps('EPS-A', "Entidad \xB1\xFF rota")),
+    );
+    $e->modelo->llamarHerramienta('pendientes_por_facturar')->responderTexto('Hay 1 pendiente.');
+
+    $e->enviar('pendientes');
+
+    $contenido = EscenarioAgente::resultadosDe($e->modelo->solicitudes()[1])[0]->contenido;
+    $json = json_decode($contenido, true, flags: JSON_THROW_ON_ERROR);
+    expect($e->ultimoEnviado())->toContain('Hay 1 pendiente.')
+        ->and(mb_check_encoding($contenido, 'UTF-8'))->toBeTrue()
+        ->and(mb_strlen($json['grupos'][0]['detalle'][0]['referencia']))->toBeLessThanOrEqual(200)
+        ->and(strlen($contenido))->toBeLessThan(5_000);
+});
+
+it('RF-06.8 soporte: acota el número de grupos por resultado', function () {
+    $e = EscenarioAgente::crear();
+    config(['agente.herramientas.max_grupos' => 2]);
+    app()->forgetInstance(Agente::class);
+    app()->instance(Respondedor::class, app(Agente::class));
+    $e->fake->conPendientes(
+        Sintetico::pendiente('REF-001', Sintetico::eps('EPS-A')),
+        Sintetico::pendiente('REF-002', Sintetico::eps('EPS-B')),
+        Sintetico::pendiente('REF-003', Sintetico::eps('EPS-C')),
+    );
+    $e->modelo->llamarHerramienta('pendientes_por_facturar')->responderTexto('ok');
+
+    $e->enviar('pendientes');
+
+    $json = $e->resultadoJson(2);
+    expect($json['grupos'])->toHaveCount(2)
+        ->and($json['grupos_truncados'])->toBeTrue();
+});
+
+it('soporte: una excepción inesperada se registra solo con metadatos y responde sin respuesta', function (string $donde) {
+    $e = EscenarioAgente::crear();
+    $espia = new class extends AbstractLogger
+    {
+        public array $registros = [];
+
+        public function log($level, string|Stringable $message, array $context = []): void
+        {
+            $this->registros[] = $message.' '.json_encode($context, JSON_UNESCAPED_UNICODE);
+        }
+    };
+    app()->instance(LoggerInterface::class, $espia);
+
+    if ($donde === 'modelo') {
+        app()->instance(ModeloLenguaje::class, new class implements ModeloLenguaje
+        {
+            public int $llamadas = 0;
+
+            public function responder(SolicitudModelo $solicitud): RespuestaModelo
+            {
+                $this->llamadas++;
+
+                throw new RuntimeException('detalle secreto CC 1234567890');
+            }
+        });
+    } else {
+        app()->instance(SistemaFuente::class, new class implements SistemaFuente
+        {
+            public function pendientesPorFacturar(): array
+            {
+                throw new RuntimeException('detalle secreto CC 1234567890');
+            }
+
+            public function consultasAbiertas(): array
+            {
+                return [];
+            }
+
+            public function facturasSinCuv(): array
+            {
+                return [];
+            }
+        });
+        $e->modelo->llamarHerramienta('pendientes_por_facturar')->responderTexto('no debería llegar');
+    }
+    app()->forgetInstance(Agente::class);
+    app()->instance(Respondedor::class, app(Agente::class));
+
+    $e->enviar('pendientes', 'MSG-ERR'); // no debe lanzar
+
+    expect($e->textosEnviados())->toBe([config('agente.mensajes.sin_respuesta')])
+        ->and(implode("\n", $espia->registros))->not->toContain('detalle secreto')->not->toContain('1234567890')
+        ->toContain('RuntimeException');
+    if ($donde === 'fuente') {
+        expect($e->modelo->solicitudes())->toHaveCount(1);
+    } else {
+        expect(app(ModeloLenguaje::class)->llamadas)->toBe(1);
+    }
+})->with(['modelo', 'fuente']);

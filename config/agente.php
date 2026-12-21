@@ -15,6 +15,10 @@ return [
     // Llamadas al LLM por mensaje (RF-06.12).
     'max_iteraciones' => 5,
 
+    // Llamadas a herramienta distintas por mensaje (las idénticas se
+    // deduplican); al excederlo el turno cierra sin respuesta (RF-06.12).
+    'max_llamadas_herramienta' => 8,
+
     'historial' => [
         'intercambios_max' => 5,   // RF-06.10
         'vigencia_min' => 60,      // RF-06.10 / RF-06.14
@@ -22,6 +26,7 @@ return [
 
     'herramientas' => [
         'max_detalle' => 50,       // elementos de detalle por grupo
+        'max_grupos' => 30,        // grupos (EPS) por resultado
     ],
 
     'zona_horaria' => 'America/Bogota',

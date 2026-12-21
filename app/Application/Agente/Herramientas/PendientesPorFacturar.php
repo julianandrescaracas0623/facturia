@@ -59,7 +59,7 @@ final readonly class PendientesPorFacturar implements Herramienta
         $max = $this->limites->maxDetalle;
 
         $grupos = [];
-        foreach ($reporte->grupos as $grupo) {
+        foreach (array_slice($reporte->grupos, 0, $this->limites->maxGrupos) as $grupo) {
             $detalle = [];
             foreach (array_slice($grupo->pendientes, 0, $max) as $p) {
                 $detalle[] = [
@@ -82,6 +82,7 @@ final readonly class PendientesPorFacturar implements Herramienta
         return Json::codificar([
             'consultado_en' => Json::instante($reporte->consultadoEn, $this->limites->zonaHoraria),
             'grupos' => $grupos,
+            'grupos_truncados' => count($reporte->grupos) > $this->limites->maxGrupos,
         ]);
     }
 }

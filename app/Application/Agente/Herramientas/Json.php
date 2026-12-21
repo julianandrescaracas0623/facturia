@@ -14,10 +14,37 @@ use DateTimeZone;
  */
 final class Json
 {
-    /** @param  array<string, mixed>  $datos */
+    /** Máximo de caracteres de cada cadena que viene de la fuente. */
+    public const MAX_CADENA = 200;
+
+    /**
+     * Toda cadena se sanea (UTF-8 inválido → U+FFFD) y se trunca a
+     * MAX_CADENA caracteres: un dato roto o enorme de la fuente no tumba el
+     * turno ni infla la solicitud al LLM.
+     *
+     * @param  array<string, mixed>  $datos
+     */
     public static function codificar(array $datos): string
     {
-        return json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        array_walk_recursive($datos, function (mixed &$valor): void {
+            if (is_string($valor)) {
+                $valor = self::cadena($valor);
+            }
+        });
+
+        return json_encode(
+            $datos,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
+        );
+    }
+
+    public static function cadena(string $valor): string
+    {
+        if (! mb_check_encoding($valor, 'UTF-8')) {
+            $valor = mb_scrub($valor, 'UTF-8');
+        }
+
+        return mb_strlen($valor, 'UTF-8') > self::MAX_CADENA ? mb_substr($valor, 0, self::MAX_CADENA, 'UTF-8') : $valor;
     }
 
     public static function instante(DateTimeImmutable $momento, string $zona): string

@@ -38,7 +38,7 @@ final readonly class FacturasSinCuv implements Herramienta
         $max = $this->limites->maxDetalle;
 
         $grupos = [];
-        foreach ($reporte->grupos as $grupo) {
+        foreach (array_slice($reporte->grupos, 0, $this->limites->maxGrupos) as $grupo) {
             $total = Dinero::cero();
             foreach ($grupo->facturas as $f) {
                 $total = $total->sumar($f->valor);
@@ -66,6 +66,7 @@ final readonly class FacturasSinCuv implements Herramienta
         return Json::codificar([
             'consultado_en' => Json::instante($reporte->consultadoEn, $this->limites->zonaHoraria),
             'grupos' => $grupos,
+            'grupos_truncados' => count($reporte->grupos) > $this->limites->maxGrupos,
         ]);
     }
 }

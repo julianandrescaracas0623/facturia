@@ -6,6 +6,7 @@ namespace App\Application\Agente;
 
 use App\Application\Agente\Herramientas\CatalogoHerramientas;
 use App\Application\Agente\Modelo\BloqueTexto;
+use App\Application\Agente\Modelo\LlamadaHerramienta;
 use App\Application\Agente\Modelo\MensajeModelo;
 use App\Application\Agente\Modelo\ModeloLenguaje;
 use App\Application\Agente\Modelo\ModeloNoDisponible;
@@ -22,6 +23,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * Agente Radi: bucle de tool-calling sobre `ModeloLenguaje` (ADR 0010).
@@ -62,22 +64,35 @@ final readonly class Agente implements Respondedor
             return $this->mensajes->sinRespuesta;
         }
 
-        // RF-16.15: se enmascara antes de construir la solicitud y de guardar.
-        $pregunta = $this->enmascarador->enmascarar($texto);
-        $turno = $this->ejecutarTurno($mensaje, $pregunta);
+        try {
+            // RF-16.15: se enmascara antes de construir la solicitud y de guardar.
+            $pregunta = $this->enmascarador->enmascarar($texto);
+            $turno = $this->ejecutarTurno($mensaje, $pregunta);
 
-        if (! $turno['guardar']) {
-            return $turno['texto'];
+            if (! $turno['guardar']) {
+                return $turno['texto'];
+            }
+
+            $reclamado = $this->historial->registrar(
+                $mensaje->canal,
+                $mensaje->identidad,
+                $mensaje->idMensaje,
+                $pregunta,
+                $turno['texto'],
+                $this->reloj->now(),
+            );
+        } catch (Throwable $e) {
+            // Falla inesperada: se responde y el job no se reintenta (así no se
+            // vuelve a llamar al LLM). Solo metadatos: el mensaje de la
+            // excepción puede llevar datos del paciente o de la fuente.
+            $this->logger->error('Falla inesperada en el turno del agente.', [
+                'excepcion' => $e::class,
+                'archivo' => basename($e->getFile()),
+                'linea' => $e->getLine(),
+            ]);
+
+            return $this->mensajes->sinRespuesta;
         }
-
-        $reclamado = $this->historial->registrar(
-            $mensaje->canal,
-            $mensaje->identidad,
-            $mensaje->idMensaje,
-            $pregunta,
-            $turno['texto'],
-            $this->reloj->now(),
-        );
 
         // Otra ejecución ganó el reclamo: ella envía su respuesta.
         return $reclamado ? $turno['texto'] : null;
@@ -102,6 +117,8 @@ final readonly class Agente implements Respondedor
         $herramientasUsadas = [];
         /** @var list<string> $permitidos */
         $permitidos = [];
+        /** @var array<string, ResultadoHerramienta> $ejecutadas resultado por llamada (nombre + argumentos) */
+        $ejecutadas = [];
         $consultadoEn = null;
         $iteraciones = 0;
 
@@ -158,8 +175,29 @@ final readonly class Agente implements Respondedor
                 break;
             }
 
+            // Tope de llamadas distintas por turno (las idénticas se deduplican):
+            // si el lote lo excede, se cierra sin ejecutar ninguna de las nuevas.
+            $nuevas = [];
+            foreach ($llamadas as $llamada) {
+                $clave = self::clave($llamada);
+                if (! isset($ejecutadas[$clave])) {
+                    $nuevas[$clave] = true;
+                }
+            }
+            if (count($ejecutadas) + count($nuevas) > $this->limites->maxLlamadasHerramienta) {
+                return $cerrar($this->mensajes->sinRespuesta, false, 'tope_herramientas');
+            }
+
             $resultados = [];
             foreach ($llamadas as $llamada) {
+                $clave = self::clave($llamada);
+                if (isset($ejecutadas[$clave])) {
+                    // Misma consulta en el turno: se reutiliza el resultado con el id de esta llamada.
+                    $resultados[] = new ResultadoHerramienta($llamada->id, $ejecutadas[$clave]->contenido, $ejecutadas[$clave]->esError);
+
+                    continue;
+                }
+
                 try {
                     $resultado = $this->catalogo->ejecutar($llamada);
                 } catch (FuenteNoDisponible) {
@@ -167,6 +205,7 @@ final readonly class Agente implements Respondedor
                     return $cerrar($this->mensajes->fuenteNoDisponible, false, 'fuente_no_disponible');
                 }
 
+                $ejecutadas[$clave] = $resultado;
                 $herramientasUsadas[] = $this->catalogo->existe($llamada->nombre) ? $llamada->nombre : 'desconocida';
                 if (! $resultado->esError) {
                     $consultadoEn ??= $this->reloj->now();
@@ -208,6 +247,15 @@ final readonly class Agente implements Respondedor
         $local = $consultadoEn->setTimezone(new DateTimeZone($this->limites->zonaHoraria));
 
         return 'Consultado el '.$local->format('d/m/Y').' a las '.$local->format('H:i').'.';
+    }
+
+    /** Identidad de una llamada para deduplicar: nombre + argumentos normalizados. */
+    private static function clave(LlamadaHerramienta $llamada): string
+    {
+        $argumentos = $llamada->argumentos;
+        ksort($argumentos);
+
+        return $llamada->nombre."\0".json_encode($argumentos, JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /**
