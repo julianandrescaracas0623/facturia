@@ -526,6 +526,53 @@ implementación real sobre el SDK y un doble en pruebas; se pierde la
 verificación de la serialización del SDK y se compensa con una prueba de
 contrato sobre el arreglo de parámetros. Se anota en el PR cuál se usó.
 
+### 11.8 bis Desvíos aceptados en la implementación de T3 (revisión 2026-12-20)
+
+SDK fijado: `anthropic-ai/sdk` **1.23.0** (Guzzle 7.18 ya estaba en el
+proyecto). Lo que sigue **prevalece** sobre lo dicho arriba en 11.1–11.8:
+
+1. **Servicio `raw` y decodificación propia.** Se llama
+   `$client->beta->messages->raw->create(...)` y el adaptador decodifica el
+   cuerpo JSON (`json_decode` con `JSON_THROW_ON_ERROR`). Motivo: el parseo del
+   SDK convierte un tipo de bloque desconocido en `BetaCompactionBlock`, lo que
+   rompería la regla "tipo desconocido → `Otro` sin bloques" (11.6, RF-06.15).
+   Los parámetros se pasan con claves de primer nivel en camelCase (argumentos
+   del SDK) y **claves anidadas en forma de cable (snake_case)**, que el SDK
+   envía tal cual (`input_schema`, `tool_use_id`, `cache_control`); reemplaza
+   la nota de 11.3 sobre claves anidadas en camelCase. Ningún tipo del SDK sale
+   del adaptador.
+2. **Siempre `beta->messages`**, también con `fallback_servidor = false` (en
+   ese caso sin `fallbacks` ni `betas`). Un solo camino de código; reemplaza
+   "sin él, `$client->messages->create`" de 11.3.
+3. **Autenticación y versión:** el SDK 1.23 envía `Authorization: Bearer <key>`
+   (no `x-api-key`) y `anthropic-version: 2026-10-21`. Lo fija el SDK, no
+   el adaptador. La key nunca se registra (11.9).
+4. **Endurecimiento del cliente** (`ClienteAnthropicFactory`): `baseUrl` fija
+   `https://api.anthropic.com` (ignora `ANTHROPIC_BASE_URL`, que podría desviar
+   la key a otro host); `openTelemetry: false` (sus variables de entorno
+   podrían volcar contenido a trazas); Guzzle con `allow_redirects => false` y
+   `http_errors => false`. Las redirecciones las sigue el SDK, que quita las
+   credenciales al salir del origen y solo admite `http`/`https`. Riesgo
+   residual aceptado: un 307/308 del propio API hacia otro origen reenviaría el
+   cuerpo (sin credenciales); la confianza está en `api.anthropic.com`.
+5. **Bloques opacos como arreglos PHP** (`json_decode(..., true)`): un objeto
+   vacío anidado dentro de un bloque opaco volvería como `[]`. Riesgo menor
+   aceptado: `thinking`, `redacted_thinking` y `fallback` solo traen cadenas.
+   Si el API agrega un campo objeto que pueda venir vacío, se cambia a
+   decodificación con objetos para la carga opaca.
+6. **`pattern` quitado** del esquema de `pendientes_por_facturar` (no confirmado
+   bajo `strict`, 11.3); el control sigue siendo la revalidación PHP.
+7. **Pruebas:** `ClienteAnthropicFactory` se liga con `bindIf` para que volver
+   a registrar el provider no pise la fábrica sin red de una prueba (hubo un
+   incidente en desarrollo: pruebas salieron a la red real con key falsa).
+   `phpunit.xml` fija `memory_limit=1G` porque la regla `arch` expande el
+   namespace del SDK. Una prueba usa `toThrow(Exception::class)` porque Pest
+   trata una interfaz (`Throwable`) como texto de mensaje.
+8. **Red cero en la suite (obligatorio):** `phpunit.xml` fuerza
+   `AGENTE_MODELO` y `ANTHROPIC_API_KEY` vacías y el `TestCase` base liga una
+   `ClienteAnthropicFactory` sobre un `MockHandler` vacío, de modo que ninguna
+   prueba pueda llamar al proveedor aunque el `.env` local tenga una key real.
+
 ### 11.9 Registro
 
 `ModeloLenguajeAnthropic` recibe `LoggerInterface` y registra por llamada solo:
@@ -571,7 +618,7 @@ retención (hoy ninguna de las de 11.3).
 
 ### Consecuencias (punto 11)
 
-- Se agregan `anthropic-ai/sdk` y `guzzlehttp/guzzle:^7` a `composer.json`.
+- Se agrega `anthropic-ai/sdk` a `composer.json` (Guzzle 7 ya estaba; ver 11.8 bis).
 - Se propone a la spec **RF-06.15** (respuesta incompleta del LLM; ver plan
   §6.1).
 - Ver el riesgo de tiempos en 11.7: si Opus a `low` supera 25 s con frecuencia,

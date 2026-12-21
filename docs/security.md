@@ -170,7 +170,9 @@ son de diseño, no opcionales.
 - **Adaptador Anthropic (ADR 0010 punto 11):** `ANTHROPIC_API_KEY` solo en el
   `.env` del servidor (`.env.example` vacía); se pasa explícita al cliente del
   SDK con URL base fija, así no se leen `ANTHROPIC_AUTH_TOKEN`, perfiles `ant`
-  ni `ANTHROPIC_BASE_URL` del entorno; trazas OpenTelemetry del SDK apagadas.
+  ni `ANTHROPIC_BASE_URL` del entorno; trazas OpenTelemetry del SDK apagadas;
+  Guzzle no sigue redirecciones (las sigue el SDK, que quita credenciales al
+  salir del origen). La suite de pruebas nunca sale a la red (ADR 0010 11.8 bis).
   `AGENTE_MODELO=anthropic` sin key → Radi no disponible. Todo error del
   proveedor → `ModeloNoDisponible` sin excepción encadenada. Una línea de log
   por llamada, solo metadatos (modelos, `stop_reason`, tokens, respaldo,

@@ -583,6 +583,14 @@ estaba en el proyecto, no se agrega restricción `guzzle:^7` aparte):**
 - `composer audit` reporta 26 avisos en 7 paquetes preexistentes: se revisan en
   un PR `chore` aparte.
 
+**Desvíos de implementación aceptados en la revisión (2026-12-20):** ver ADR
+0010 **11.8 bis** (servicio `raw`, siempre `beta`, auth Bearer y versión
+`2026-10-21` del SDK, `baseUrl` fija + `allow_redirects=false` +
+`openTelemetry: false`, bloques opacos como arreglos, `bindIf` de la fábrica,
+`memory_limit=1G`, `toThrow(Exception::class)`). Pendiente obligatorio antes de
+mergear: red cero en toda la suite (11.8 bis 8) y pruebas de `baseUrl` fija y
+`allow_redirects=false`.
+
 ### 6.1 Requisitos que cubre
 
 En el adaptador: **RF-06.5** (contrato de la solicitud: solo el catálogo,
@@ -611,8 +619,8 @@ obligara a tocar `Agente` o el puerto, se para y se vuelve a planificar.
 y `GuzzleHttp\*`):
 
 - `ModeloLenguajeAnthropic.php` — implementa `ModeloLenguaje`; arma la
-  solicitud (ADR 0010 11.3), llama `beta->messages->create` (o
-  `messages->create` si `fallback_servidor = false`), traduce la respuesta
+  solicitud (ADR 0010 11.3), llama siempre `beta->messages->raw->create` y
+  decodifica el cuerpo él mismo (ADR 0010 11.8 bis 1-2), traduce la respuesta
   (11.6), captura todo error → `ModeloNoDisponible::porFallo()` sin encadenar
   (11.7), registra solo metadatos (11.9). Recibe `Anthropic\Client`,
   `ParametrosAnthropic` y `LoggerInterface`.
@@ -638,7 +646,7 @@ y `GuzzleHttp\*`):
 - `config/agente.php` — bloque `anthropic` (6.3).
 - `.env.example` — `ANTHROPIC_API_KEY=` vacía con comentario; comentario de
   `AGENTE_MODELO` actualizado.
-- `composer.json` / `composer.lock` — `anthropic-ai/sdk`, `guzzlehttp/guzzle:^7`.
+- `composer.json` / `composer.lock` — `anthropic-ai/sdk` (Guzzle 7 ya presente).
 
 **Documentación:** `docs/security.md` §Agente (key, logs, retención pendiente
 P-09); `docs/specification.md` (RF-06.15 y nota en P-09 sobre retención/ZDR);
