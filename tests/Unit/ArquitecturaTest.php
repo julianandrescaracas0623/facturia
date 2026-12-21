@@ -1,6 +1,11 @@
 <?php
 
 use App\Application\Actions\ListarPendientesFacturar;
+use App\Application\Canal\Actions\ProcesarMensajeEntrante;
+use App\Application\Canal\CanalMensajeria;
+use App\Infrastructure\Canal\CanalEnMemoria;
+use App\Infrastructure\Canal\Telegram\CanalTelegram;
+use App\Providers\CanalServiceProvider;
 use App\Domain\Compartido\Dinero;
 use App\Infrastructure\SistemaFuente\FakeSistemaFuente;
 use App\Providers\SistemaFuenteServiceProvider;
@@ -29,3 +34,24 @@ arch('Actions no dependen de Illuminate')
 arch('el Fake solo se usa en el provider de SistemaFuente')
     ->expect(FakeSistemaFuente::class)
     ->toOnlyBeUsedIn([SistemaFuenteServiceProvider::class]);
+
+// Guarda propia del canal (no se mezcla con la guarda anterior para no romperla antes de T1).
+it('RF-17.1 las clases del canal existen (las reglas arch del canal no son vacías)', function () {
+    expect(interface_exists(CanalMensajeria::class))->toBeTrue()
+        ->and(class_exists(ProcesarMensajeEntrante::class))->toBeTrue()
+        ->and(class_exists(CanalTelegram::class))->toBeTrue()
+        ->and(class_exists(CanalEnMemoria::class))->toBeTrue()
+        ->and(class_exists(CanalServiceProvider::class))->toBeTrue();
+});
+
+arch('RF-17.1 Application y Domain no dependen de adaptadores de canal')
+    ->expect(['App\Application', 'App\Domain'])
+    ->not->toUse('App\Infrastructure\Canal');
+
+arch('RF-17.1 el puerto del canal en Application no usa Illuminate')
+    ->expect('App\Application\Canal')
+    ->not->toUse('Illuminate');
+
+arch('RF-17.7 CanalEnMemoria solo se usa en el provider del canal')
+    ->expect(CanalEnMemoria::class)
+    ->toOnlyBeUsedIn([CanalServiceProvider::class]);
