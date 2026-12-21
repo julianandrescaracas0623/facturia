@@ -18,7 +18,12 @@ return [
     // Ventana de deduplicación de update_id (RF-11.11).
     'deduplicacion_ttl_s' => 86400,
 
-    // Límite de solicitudes por minuto al webhook.
+    // Límite por minuto e IP para peticiones al webhook SIN secreto válido.
     'webhook_por_minuto' => 120,
+
+    // Límite por minuto e identidad (message.chat.id) tras verificar el
+    // secreto: todo el tráfico legítimo llega desde las IP de Telegram, así que
+    // un límite por IP dejaría que un extraño agote el cupo de los autorizados.
+    'webhook_por_identidad_por_minuto' => 30,
 
 ];

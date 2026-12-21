@@ -142,7 +142,8 @@ final class CanalTelegram implements CanalMensajeria
 
     private function cliente(): PendingRequest
     {
-        return $this->http->timeout(self::TIMEOUT_S)->acceptJson()->asJson();
+        // Sin redirecciones: una respuesta 3xx no lleva el token a otro host (M-2).
+        return $this->http->timeout(self::TIMEOUT_S)->withoutRedirecting()->acceptJson()->asJson();
     }
 
     private function metodo(string $nombre): string
