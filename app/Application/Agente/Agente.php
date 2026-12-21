@@ -108,10 +108,16 @@ final readonly class Agente implements Respondedor
      */
     private function ejecutarTurno(MensajeEntrante $mensaje, string $pregunta): array
     {
-        $inicio = hrtime(true);
+        $inicio = hrtime(true); // solo para duracion_ms del log
+        $inicioReloj = $this->reloj->now(); // RF-06.16: el plazo se mide con el reloj PSR-20
         $sistema = $this->prompt->contenido(); // falla cerrado antes de llamar al LLM
         $definiciones = $this->catalogo->definiciones();
-        $mensajes = [...$this->historialComoMensajes($mensaje), new MensajeModelo(Rol::Usuario, [new BloqueTexto($pregunta)])];
+        // RF-06.17: la fecha la pone el motor en el último mensaje (fuera del
+        // prompt cacheable y del historial guardado, que lleva solo la pregunta).
+        $mensajes = [
+            ...$this->historialComoMensajes($mensaje),
+            new MensajeModelo(Rol::Usuario, [new BloqueTexto($this->fechaActual($inicioReloj)), new BloqueTexto($pregunta)]),
+        ];
 
         /** @var list<string> $herramientasUsadas */
         $herramientasUsadas = [];
@@ -134,6 +140,10 @@ final readonly class Agente implements Respondedor
         };
 
         while ($iteraciones < $this->limites->maxIteraciones) {
+            if ($this->plazoAgotado($inicioReloj)) {
+                return $cerrar($this->mensajes->plazoAgotado, false, 'plazo_agotado');
+            }
+
             $iteraciones++;
 
             try {
@@ -198,6 +208,11 @@ final readonly class Agente implements Respondedor
                     continue;
                 }
 
+                // RF-06.16: sin datos parciales ni turno guardado.
+                if ($this->plazoAgotado($inicioReloj)) {
+                    return $cerrar($this->mensajes->plazoAgotado, false, 'plazo_agotado');
+                }
+
                 try {
                     $resultado = $this->catalogo->ejecutar($llamada);
                 } catch (FuenteNoDisponible) {
@@ -240,6 +255,20 @@ final readonly class Agente implements Respondedor
         }
 
         return $mensajes;
+    }
+
+    private function plazoAgotado(DateTimeImmutable $inicio): bool
+    {
+        $transcurrido = (float) $this->reloj->now()->format('U.u') - (float) $inicio->format('U.u');
+
+        return $transcurrido >= $this->limites->plazoTurnoS;
+    }
+
+    private function fechaActual(DateTimeImmutable $ahora): string
+    {
+        $zona = $this->limites->zonaHoraria;
+
+        return 'Fecha actual: '.$ahora->setTimezone(new DateTimeZone($zona))->format('Y-m-d').' ('.$zona.').';
     }
 
     private function pieConsulta(DateTimeImmutable $consultadoEn): string

@@ -20,9 +20,10 @@ final readonly class LimitesAgente
         public string $zonaHoraria = 'America/Bogota',
         public int $maxLlamadasHerramienta = 8,
         public int $maxGrupos = 30,
+        public int $plazoTurnoS = 210,
     ) {
         if ($maxIteraciones < 1 || $intercambiosMax < 0 || $vigenciaMin < 1 || $maxDetalle < 1
-            || $maxLlamadasHerramienta < 1 || $maxGrupos < 1) {
+            || $maxLlamadasHerramienta < 1 || $maxGrupos < 1 || $plazoTurnoS < 1) {
             throw new InvalidArgumentException('Límites del agente inválidos.');
         }
 

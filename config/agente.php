@@ -24,7 +24,7 @@ return [
     ],
 
     // Prompt de sistema: resources/prompts/radi/sistema-{version}.md (cambio por PR).
-    'prompt_version' => 'v1',
+    'prompt_version' => 'v2',
 
     // Llamadas al LLM por mensaje (RF-06.12).
     'max_iteraciones' => 5,
@@ -32,6 +32,11 @@ return [
     // Llamadas a herramienta distintas por mensaje (las idénticas se
     // deduplican); al excederlo el turno cierra sin respuesta (RF-06.12).
     'max_llamadas_herramienta' => 8,
+
+    // Plazo de reloj por turno (RF-06.16, ADR 0010 punto 12). Se revisa antes
+    // de cada llamada al LLM y de cada herramienta; no interrumpe una en curso.
+    // Invariante: plazo + operación más larga (52 s) + 30 ≤ timeout del job (300).
+    'plazo_turno_s' => 210,
 
     'historial' => [
         'intercambios_max' => 5,   // RF-06.10
@@ -52,6 +57,7 @@ return [
         'fuente_no_disponible' => 'No pude consultar ihcehub en este momento. Intenta de nuevo en unos minutos.',
         'sin_respuesta' => 'No pude completar tu consulta con la información disponible. Intenta formularla de otra manera.',
         'medio_no_disponible' => 'Por ahora solo proceso mensajes de texto.',
+        'plazo_agotado' => 'Tu consulta tardó más de lo permitido y la detuve sin darte datos incompletos. Intenta de nuevo en unos minutos.',
     ],
 
 ];
