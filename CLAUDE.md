@@ -4,7 +4,8 @@ Lee este archivo primero. Es la orientación para trabajar en **Facturia**.
 
 ## Qué es
 
-Agente inteligente **Radi** (bot de Telegram + panel web de administración) que
+Agente inteligente **Radi** (WhatsApp como canal principal, Telegram como
+secundario, + panel web de administración; ADR 0012) que
 opera el sistema clínico de la IPS con una cuenta autorizada: analiza facturación,
 envía reportes en Excel y ejecuta escrituras acotadas (envío al PSL, carga de
 soportes) **siempre detrás de confirmación**. Cerrar consultas está fuera de alcance.

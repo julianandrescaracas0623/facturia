@@ -16,26 +16,30 @@ son de diseño, no opcionales.
    migrará a un usuario dedicado con permisos mínimos (P-14). Todo lo que haga
    el agente queda a nombre de esa cuenta en la fuente; la bitácora de Facturia
    distingue qué hizo el agente.
-3. **Credenciales fuera del código.** Fuente (`SISTEMA_FUENTE_*`), Telegram
-   (`TELEGRAM_*`), proveedor LLM y STT externo (si llega a usarse) viven solo en `.env` / gestor de secretos,
+3. **Credenciales fuera del código.** Fuente (`SISTEMA_FUENTE_*`), WhatsApp
+   (`WHATSAPP_*`: token de acceso, App Secret, token de verificación),
+   Telegram (`TELEGRAM_*`), proveedor LLM y STT externo (si llega a usarse) viven solo en `.env` / gestor de secretos,
    nunca en el repositorio ni en logs. Parámetros con `#[\SensitiveParameter]`.
    La cookie de sesión de ihcehub solo en caché cifrada.
 4. **Confirmación humana para escribir.** Ninguna escritura sin un "sí"
-   explícito sobre un dry-run (botón en Telegram o panel). La confirmación es de
+   explícito sobre un dry-run (botón en el chat o panel). La confirmación es de
    un solo uso, cubre solo ese plan, expira a los 10 min y se valida contra el
-   `chat_id` emisor. El LLM solo propone; nunca ejecuta (RN-03).
-5. **2FA obligatorio para confirmar escrituras** desde cualquier canal: el
-   `chat_id` está vinculado a un usuario del panel con 2FA (RF-10.3).
+   canal y la identidad emisora (número E.164 en WhatsApp, `chat_id` en
+   Telegram). El LLM solo propone; nunca ejecuta (RN-03).
+5. **2FA obligatorio para confirmar escrituras** desde cualquier canal: la
+   identidad de canal está vinculada a un usuario del panel con 2FA (RF-10.3).
 6. **Bitácora inmutable.** Escrituras, confirmaciones/cancelaciones/
    vencimientos, descargas de Excel, cambios de lista blanca y de conocimiento.
 7. **Dato de paciente acotado por canal** (RN-07, pendiente de ratificación P-09):
-   - **Telegram:** solo cifras agregadas, números de factura y códigos; nunca
-     nombre, documento ni historia clínica en el texto de los mensajes.
-   - **Excel:** se envía como adjunto solo al chat privado de la lista blanca;
-     Facturia borra su copia tras la entrega. Riesgo aceptado por el usuario: el
-     archivo queda en la nube de Telegram y en sus dispositivos (sin cifrado de
-     extremo a extremo). Recomendado: 2FA en la cuenta de Telegram y bloqueo del
-     dispositivo.
+   - **Canal de mensajería (WhatsApp principal, Telegram secundario):** solo
+     cifras agregadas, números de factura y códigos; nunca nombre, documento ni
+     historia clínica en el texto de los mensajes.
+   - **Excel:** se envía como adjunto solo al chat privado (1:1) de la lista
+     blanca; Facturia borra su copia tras la entrega. Riesgo aceptado por el
+     usuario: el archivo queda en la infraestructura del proveedor del canal
+     (Meta con WhatsApp; Telegram) y en sus dispositivos, sin cifrado de
+     extremo a extremo hasta Facturia. Recomendado: verificación en dos pasos
+     en la cuenta de WhatsApp/Telegram del usuario y bloqueo del dispositivo.
    - **Proveedor LLM:** solo agregados y códigos; las herramientas filtran los
      campos identificables antes de armar la solicitud (RF-06.7). El texto
      escrito y la transcripción de voz del usuario se filtran (RF-16.15).
@@ -47,21 +51,73 @@ son de diseño, no opcionales.
      va una tabla sin columnas identificables y con enmascarado (RF-16.26).
 8. **Idempotencia.** Re-lectura del estado antes de cada escritura (RN-04).
 
-## Canal de mensajería (Telegram hoy; intercambiable, ADR 0009)
+## Canal de mensajería (WhatsApp principal, Telegram secundario; ADR 0009, ADR 0012)
 
 - El motor solo conoce el puerto `CanalMensajeria`; las reglas de esta sección
   y de RN-03/RN-07 valen para cualquier canal. Lista blanca por (canal,
   identidad) vinculada a un usuario del panel con 2FA; confirmaciones ligadas a
   canal + identidad (RF-17.5/.6). Canal sin configurar → falla cerrado (RF-17.3).
-- **WhatsApp (fase futura), nota honesta:** cifra de extremo a extremo los
-  chats entre personas, pero con la Cloud API **Meta aloja y procesa** los
-  mensajes del negocio: no hay E2E hasta el servidor de Facturia y Meta pasa a
-  ser el tercero receptor (actualizar RN-07 y P-09 al activarlo). Ventajas
-  reales: número verificado del negocio, menor exposición que un bot público,
-  retención controlable. Webhook con firma HMAC (`X-Hub-Signature-256`); la URL
-  temporal de medios y el token de acceso nunca se registran.
+- Un canal activo a la vez; el webhook del canal inactivo responde 404. Un
+  trabajo encolado de otro canal se descarta (RF-17.8): tras cambiar de canal,
+  un `chat_id` de Telegram enviado a la Cloud API podría ser el número de un
+  tercero.
 
-### Adaptador Telegram
+### Adaptador WhatsApp (canal principal, RF-18)
+
+- **Nota honesta:** WhatsApp cifra de extremo a extremo los chats entre
+  personas, pero con la Cloud API **Meta aloja y procesa** los mensajes del
+  negocio: no hay E2E hasta el servidor de Facturia y **Meta es el tercero
+  receptor** del canal principal (RN-07; ratificación de la IPS en P-09,
+  transferencia internacional). Ventajas reales: número verificado del
+  negocio, menor exposición que un bot público, retención controlable.
+- **Credenciales** solo en `.env` (`.env.example` con nombres vacíos):
+  `WHATSAPP_ACCESS_TOKEN` (en producción, token de un usuario del sistema con
+  los permisos mínimos de mensajería, nunca el token personal del
+  administrador; el temporal del panel de Meta solo para pruebas),
+  `WHATSAPP_APP_SECRET` (firma de las notificaciones) y
+  `WHATSAPP_VERIFY_TOKEN` (aleatorio, ≥ 32 caracteres, generado por el
+  usuario). `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_GRAPH_VERSION` no son
+  secretos pero tampoco van al repo. Falta cualquiera → el adaptador no se liga
+  (RF-18.22). Rotación: token y App Secret se regeneran en Meta y se cambian
+  en `.env` sin tocar código; el token de verificación se cambia en ambos
+  lados a la vez.
+- **Verificación de suscripción (GET):** `hub.verify_token` comparado en
+  tiempo constante; `hub.challenge` solo se devuelve si tiene el formato
+  admitido, como `text/plain` (sin reflejar contenido arbitrario, RF-18.1/.2).
+  PHP convierte los puntos de los parámetros (`hub.mode` → `hub_mode`): el
+  controlador lee ambos nombres de forma explícita.
+- **Firma de las notificaciones (POST):** HMAC-SHA256 del **cuerpo crudo**
+  (`$request->getContent()`, antes de interpretar el JSON) con el App Secret,
+  comparado con `hash_equals` contra `X-Hub-Signature-256` (`sha256=` + 64
+  hex). App Secret vacío → se rechaza todo (RF-18.3). Traefik no debe alterar
+  ni recomprimir el cuerpo.
+- **Alcance:** solo mensajes al `phone_number_id` configurado, 1:1, con `from`
+  expresable en E.164 (RF-18.7/.8); eventos de estado, reacciones, mensajes de
+  sistema y respuestas a plantilla se descartan sin responder (RF-18.6/.10).
+  El nombre de perfil del remitente no se lee ni se guarda (RF-18.11).
+- **Lista blanca antes de encolar** (y otra vez en el job). Silencio ante
+  extraños. El log `seguridad` registra el número de un extraño **enmascarado**
+  (solo los últimos 4 dígitos): un teléfono identifica más que un `chat_id`.
+  Misma retención de 90 días.
+- **Deduplicación** por `messages[].id` (RF-18.5), guardado como hash; varios
+  mensajes por notificación se encolan por separado.
+- **Medios:** consulta del medio y descarga a la URL temporal con el token en
+  la cabecera `Authorization`, nunca en la URL; URL base de la Graph API
+  constante (solo la versión es configurable); la URL temporal debe ser HTTPS y
+  de un host de la lista cerrada (RF-18.13); sin redirecciones; tamaño
+  informado y bytes reales contra el máximo (RF-18.14/.15). Ni la URL temporal
+  ni el token van a logs, bitácora, excepciones ni `failed_jobs` (RF-18.12);
+  excepciones del cliente HTTP saneadas sin encadenar, `#[\SensitiveParameter]`
+  y `__debugInfo` que oculta el token (como `CanalTelegram`).
+- **Botones:** el `id` del *reply button* lleva solo el identificador opaco
+  (ADR 0011); una respuesta con `id` fuera de formato se descarta (RF-18.19); el
+  `id` nunca se registra ni llega al LLM.
+- **Ventana de 24 h:** fuera de ella, sin plantilla aprobada, no se envía nada
+  (RF-18.20/.21); se registran solo metadatos, nunca el texto que no se envió.
+- **Throttle:** por IP sin firma válida; con firma válida, por identidad. Tras
+  Traefik, configurar proxies de confianza para ver la IP real.
+
+### Adaptador Telegram (secundario: respaldo y pruebas)
 
 - Webhook con secreto (`X-Telegram-Bot-Api-Secret-Token`); se rechaza lo demás.
 - Lista blanca de `chat_id`, solo chats privados; intentos ajenos se registran
@@ -97,7 +153,11 @@ son de diseño, no opcionales.
   propuesta de carga vive solo hasta ejecutarla, cancelarla o vencer (RF-13.12). Nunca en bitácora ni en logs; la transcripción
   tampoco va a logs (sí a bitácora cuando origina una propuesta, RF-16.7).
 - **URL de descarga de Telegram:** incluye el token del bot; jamás se registra
-  (RF-11.10).
+  (RF-11.10). **URL temporal de medios de WhatsApp y token de acceso:** jamás
+  se registran (RF-18.12).
+- **Tipos en WhatsApp:** `audio` solo cuenta como voz si viene marcado como
+  nota de voz; lo demás no soportado (RF-18.9). La duración de la voz se mide en
+  local si el canal no la declara (RF-18.16).
 - **STT = Whisper autohospedado en el VPS** (decisión del usuario; ya
   instalado por el usuario, datos de invocación en P-16): el audio no sale del
   VPS hacia otro tercero (binario local o servicio en `127.0.0.1`/socket Unix,
@@ -172,8 +232,8 @@ son de diseño, no opcionales.
 - **Historial:** cifrado en reposo, solo texto ya filtrado, se purga a los 60 min
   (RF-06.13/.14, ADR 0010).
 - **Facturadores (RN-07, decisión del usuario 2026-12-21):** sus datos
-  (nombre, código de usuario, alias) no salen de PHP: ni al LLM, ni a
-  Telegram, ni a logs, ni al Excel de Fase 2. Radi identifica facturas solo por
+  (nombre, código de usuario, alias) no salen de PHP: ni al LLM, ni al canal
+  de mensajería, ni a logs, ni al Excel de Fase 2. Radi identifica facturas solo por
   su número. Ni el puerto `LeeFacturasEmitidas` ni `Factura` tienen campo de
   facturador, y el conector real de ihcehub no lo lee. RF-02.2 (productividad)
   quedó retirado.
@@ -209,12 +269,13 @@ son de diseño, no opcionales.
 - Fixtures de prueba **anonimizados**: cero datos reales de pacientes en el repo
   (el repo es público).
 - Ruta de soportes configurable y confinada a un directorio base (RF-13.3);
-  alternativa por adjunto de Telegram con PDF inspeccionado (RF-13.10/.11).
+  alternativa por adjunto del chat con PDF inspeccionado (RF-13.10/.11).
 
 ## Marco legal (Colombia)
 
 - Ley 1581 de 2012 (habeas data) y su régimen de datos sensibles (salud),
-  incluida la transferencia internacional a Telegram y al proveedor LLM (P-09).
+  incluida la transferencia internacional a Meta (WhatsApp), a Telegram y al
+  proveedor LLM (P-09).
 - Ley 1273 de 2009 (delitos informáticos): el acceso siempre es por autorización
   del titular del sistema, por la puerta provista, nunca por explotación.
 
