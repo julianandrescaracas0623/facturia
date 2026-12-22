@@ -1,7 +1,8 @@
 # ADR 0005 — Telegram como canal principal (agente "Radi") y panel web administrativo
 
-- **Estado:** Aceptada; **modificada por ADR 0009** (canal intercambiable,
-  WhatsApp como fase futura)
+- **Estado:** Aceptada; **modificada por ADR 0009** (canal intercambiable) y
+  por **ADR 0012** (2026-12-22: WhatsApp pasa a canal principal; Telegram queda
+  como canal secundario de respaldo y pruebas)
 - **Fecha:** 2026-12-20
 - **Relación:** complementa ADR 0001 (el stack se mantiene; cambia el rol de la web).
 

@@ -1,7 +1,8 @@
 # ADR 0009 — Canal de mensajería intercambiable: Telegram hoy, WhatsApp a futuro
 
-- **Estado:** Aceptada (requisito del usuario 2026-12-20). La migración a
-  WhatsApp **no tiene fecha**: fase futura.
+- **Estado:** Aceptada (requisito del usuario 2026-12-20). **Punto 7
+  modificado por ADR 0012** (2026-12-22): WhatsApp deja de ser fase futura y
+  pasa a canal principal; Telegram queda como secundario.
 - **Fecha:** 2026-12-20
 - **Relación:** modifica ADR 0005 (punto 7 y la alternativa "WhatsApp
   descartado"); se apoya en ADR 0008 (medios) y ADR 0006 (escrituras con
