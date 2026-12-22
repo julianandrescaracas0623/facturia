@@ -1,4 +1,4 @@
-# Plan — Fase 1: Radi en Telegram, lectura de casos 1-3
+# Plan — Fase 1: Radi en WhatsApp (principal) y Telegram (secundario), lectura de casos 1-3
 
 - **Autor:** `lider-tecnico` (modo PLAN) · **Fecha:** 2026-12-20
 - **Base:** spec vigente de PR #4 (`docs/reorientacion-agente-telegram`), ADR
@@ -10,6 +10,12 @@
   Anthropic, Whisper) las hace el usuario al final (ver §4).
 - **Decisión del usuario 2026-12-20:** RF-16.26 se mantiene (en `.xlsx`/`.csv` se
   excluyen columnas de nombre/documento/HC antes del LLM).
+- **Revisión 2026-12-22 (ADR 0012):** WhatsApp (Cloud API de Meta) pasa a ser el
+  canal principal y entra en esta fase como tramo **T10** (§8), que se trabaja
+  **después de T4b y antes de T5**. Telegram queda como canal secundario; los
+  tramos ya hechos (T1–T4b) se conservan sin cambios de alcance. El ADR 0012
+  ocupa el número antes reservado al 2FA: 2FA → **ADR 0013**, inspector PDF →
+  **ADR 0014**.
 
 ## 1. Tramos (PRs apilables, en orden de dependencia)
 
@@ -24,10 +30,11 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
 | T2 | **Motor del agente con LLM falso**: puerto `ModeloLenguaje`, `FakeModeloLenguaje`, bucle de *tool-calling*, lista cerrada de herramientas sobre las Actions existentes (RF-01.1/.2, RF-03.1, RF-04.1), rechazo RN-08 y RF-03.4, enmascarado de texto del usuario y de salida, historial de conversación acotado. | RF-03.4, RF-06.1/.2/.4/.5/.6/.7/.8/.9, RF-11.7, RF-16.15 | T1 | seguridad · ADR 0010 |
 | T3 | **Adaptador Anthropic** (detalle en §6, ADR 0010 punto 11): `ModeloLenguajeAnthropic` sobre el SDK oficial PHP, `claude-opus-5-5`, *thinking* adaptativo + esfuerzo `low`, *prompt caching*, `fallbacks` del servidor, errores → RF-06.9. Pruebas con Guzzle `MockHandler` como transporte. | RF-06.5/.6/.7/.8/.9/.12 (adaptador) + propuesto RF-06.15 | T2 | seguridad |
 | T4 | **Lecturas RF-02 + reintento** (detalle en §7, dos PR: T4a y T4b): puerto `LeeFacturasEmitidas`, Fake, Action de facturadas por EPS, validación de rango (tope 31 días), herramienta nueva (sin facturadores), plazo por turno (T4a); botón "Reintentar" ante fuente caída (T4b). | RF-02.1/.3 (RF-02.2 retirado) + propuestos RF-02.5/.6, RF-06.16/.17 (T4a); RF-00.6 + propuestos RF-11.13–.16 (T4b) | T2 | seguridad · ADR 0011 (reintento) |
-| T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 | **diseñador-ui**, seguridad · ADR 0012 (2FA) |
-| T6 | **Voz**: `Transcriptor`, `FakeTranscriptor`, almacén temporal de medios + purga, `ffmpeg`, límites, reintento, borrado. `WhisperLocal` solo si P-16 está respondida; si no, voz deshabilitada fuera de local/testing (falla cerrado). | RF-16.1/.2/.3/.6 | T2 | seguridad |
+| T10 | **Adaptador WhatsApp, canal principal** (detalle en §8, ADR 0012): webhook GET (suscripción) y POST (firma HMAC), normalizador (1:1, E.164, tipos, *reply buttons*), `CanalWhatsApp` (texto, botones, medios en dos pasos), ventana de 24 h, guarda de canal en el motor. **Orden: después de T4b, antes de T5.** | RF-18.1–.15, .17–.22, RF-17.8; reverifica RF-11.2, RF-11.9, RF-11.13–.15, RF-17.2/.3/.5 con canal `whatsapp` | T1, T4b | seguridad · ADR 0012 |
+| T5 | **Panel mínimo para salir a producción**: cerrar registro público, 2FA del panel, lista blanca (alta/baja vinculada a usuario; número E.164 para WhatsApp, `chat_id` para Telegram), bitácora inmutable de cambios, consulta de bitácora. | RF-12.1/.2/.3/.4, RF-10.2, RF-10.5, RF-00.3 (panel) | T1 (T10 para validar E.164) | **diseñador-ui**, seguridad · ADR 0013 (2FA) |
+| T6 | **Voz**: `Transcriptor`, `FakeTranscriptor`, almacén temporal de medios + purga, `ffmpeg`, límites, reintento, borrado. `WhisperLocal` solo si P-16 está respondida; si no, voz deshabilitada fuera de local/testing (falla cerrado). Duración medida en local cuando el canal no la declara (WhatsApp). | RF-16.1/.2/.3/.6, RF-18.16 | T2, T10 | seguridad |
 | T7 | **Fotos**: validación por cabecera, tamaño y dimensiones, re-codificación sin EXIF, bloque imagen al LLM como dato, alcance, borrado. | RF-16.8/.9/.10/.11/.12/.13 | T3, T6 (almacén) | seguridad |
-| T8 | **PDF + comunes de documento**: tamaño declarado, tipo real, `InspectorPdf`, bloque `document`, dato-no-instrucción, alcance, borrado. | RF-16.16/.17/.18/.19/.20 (parte PDF), RF-16.21/.22/.23/.24 | T7 | seguridad · ADR 0013 (librería/binario del inspector) |
+| T8 | **PDF + comunes de documento**: tamaño declarado, tipo real, `InspectorPdf`, bloque `document`, dato-no-instrucción, alcance, borrado. | RF-16.16/.17/.18/.19/.20 (parte PDF), RF-16.21/.22/.23/.24 | T7 | seguridad · ADR 0014 (librería/binario del inspector) |
 | T9 | **Hojas `.xlsx`/`.csv`**: `LectorTabular` (PhpSpreadsheet solo datos), anti zip bomb, macros, filtro de columnas RF-16.26, truncado, CSV. | RF-16.16/.17 (parte hoja), RF-16.25–.31 | T8 | seguridad |
 
 ### Ajustes respecto a la sugerencia inicial (con motivo)
@@ -59,8 +66,9 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
 
 - **Hito A (tras T1–T4):** Radi responde por texto los casos 1-3 y consultas
   abiertas, en local, con Fake y LLM falso; con el adaptador Anthropic listo.
-- **Hito B (tras T5):** listo para conectar (el usuario pone `.env`, registra el
-  webhook y se agrega a la lista blanca desde el panel).
+- **Hito B (tras T10 y T5):** listo para conectar por WhatsApp (el usuario pone
+  `.env`, registra el webhook en Meta y se agrega a la lista blanca desde el
+  panel, §8.7). Telegram sigue disponible como respaldo por configuración.
 - **Hito C (tras T6–T9):** multimodal completo.
 
 ### ADR nuevos previstos
@@ -71,12 +79,14 @@ revisión de `seguridad`. "Usable" = se puede ejercitar de punta a punta en
   filtrado); SDK oficial vs HTTP; modelo y *thinking* adaptativo por config;
   *prompt caching* del system prompt.
 - **ADR 0011 — Botón "Reintentar" y pulsaciones de botón neutrales al canal**
-  (T4b; redactado en T4, `docs/adr/0011-boton-reintentar-pulsaciones.md`). Por
-  eso 2FA pasa a 0012 e inspector PDF a 0013.
-- **ADR 0012 — 2FA del panel** (T5): `laravel/fortify` (TOTP + códigos de
+  (T4b; redactado en T4, `docs/adr/0011-boton-reintentar-pulsaciones.md`).
+- **ADR 0012 — WhatsApp como canal principal; Telegram secundario** (T10;
+  redactado 2026-12-22, `docs/adr/0012-whatsapp-canal-principal.md`). Por eso
+  2FA pasa a 0013 e inspector PDF a 0014.
+- **ADR 0013 — 2FA del panel** (T5): `laravel/fortify` (TOTP + códigos de
   recuperación) vs implementación propia con `pragmarx/google2fa`. El *starter
   kit* instalado usa controladores propios, sin Fortify.
-- **ADR 0013 — Inspector PDF** (T8): librería PHP de solo estructura vs binario
+- **ADR 0014 — Inspector PDF** (T8): librería PHP de solo estructura vs binario
   `qpdf` con argumentos fijos y tiempo máximo.
 - T1 **no** requiere ADR: aplica ADR 0005 y 0009 sin decisiones nuevas de peso;
   sus decisiones menores quedan en §2.5.
@@ -313,8 +323,10 @@ y `allowed_updates`, y rechaza secretos cortos. Datos 100 % sintéticos
 
 **Supuestos**
 
-- Un solo usuario y un solo canal activo (Telegram) en Fase 1.
-- El VPS expone HTTPS con certificado válido (requisito de webhooks de Telegram)
+- Un solo usuario y un solo canal activo a la vez en Fase 1: WhatsApp en
+  producción desde T10; Telegram como respaldo por configuración (ADR 0012).
+- El VPS expone HTTPS con certificado válido (requisito de los webhooks de
+  WhatsApp y de Telegram; Traefik delante de Laravel)
   y tendrá worker de colas (Supervisor) — lo configura el usuario al final.
 - Pruebas en SQLite `:memory:` y `QUEUE_CONNECTION=sync` localmente; CI con
   PHP 8.3. Nada de red en pruebas.
@@ -324,6 +336,10 @@ y `allowed_updates`, y rechaza secretos cortos. Datos 100 % sintéticos
   traducir esa falla a un mensaje recuperable (RF-00.6, T4).
 
 ## 4. Pasos de conexión que hará el usuario al final (referencia)
+
+**Canal principal, WhatsApp (desde T10):** ver el detalle paso a paso en §8.7.
+
+**Canal secundario, Telegram (respaldo o pruebas):**
 
 1. `.env` en el VPS: `CANAL_MENSAJERIA=telegram`, `TELEGRAM_*`,
    `ANTHROPIC_API_KEY`, parámetros de Whisper (P-16), `SISTEMA_FUENTE_*`.
@@ -1143,3 +1159,352 @@ y pruebas de `Respondedor` ajustadas a `?Respuesta`.
 - La anulación por mensaje nuevo se verifica de punta a punta (RF-11.14, caso
   "anulado por un mensaje nuevo del usuario"); no hace falta prueba unitaria
   aparte.
+
+## 8. T10 en detalle — Adaptador WhatsApp (Cloud API de Meta), canal principal
+
+- **Autor:** `lider-tecnico` (modo PLAN) · **Fecha:** 2026-12-22
+- **Decisión:** ADR 0012 (WhatsApp principal, Telegram secundario; descartado
+  un puente en Node.js). Aplica ADR 0009, 0010 y 0011 sin cambiarlos.
+- **Rama:** `feat/fase1-adaptador-whatsapp`, apilada sobre la rama de
+  documentación `docs/whatsapp-canal-principal` (que parte de T4b).
+- **Orden:** después de T4b y **antes de T5** (el alta de la lista blanca del
+  panel valida números E.164) y de T6–T9 (los medios se diseñan con ambos
+  adaptadores). Sin dependencia dura con T5: pueden invertirse.
+- **Sin red en pruebas:** cargas de webhook sintéticas, `Http::fake`, números
+  inventados (prefijo de prueba, nunca números reales), `MockClock`.
+- **Fuera de T10:** RF-18.16 (duración medida en local) entra con T6, que es
+  quien transcribe; confirmaciones ✅/❌ (RF-11.4/.5/.6) en Fase 3, que
+  reutilizan `enviarTextoConBotones` sin cambios; envío de Excel (RF-14) en
+  Fase 2; plantillas (P-21); ambos canales a la vez (P-22).
+
+### 8.0 Paso 0 — Verificación contra la documentación vigente de Meta
+
+Antes de codificar, `implementer` contrasta con la documentación oficial
+vigente de la Cloud API (sin llamar a la API real) y deja el resultado en la
+descripción del PR y como constantes comentadas. Nada de esto va a la spec:
+
+1. Estructura del webhook (`object`, `entry[].changes[].field`, `value.metadata.phone_number_id`,
+   `value.messages[]`, `value.statuses[]`, `value.contacts[]`) y si una
+   notificación puede mezclar mensajes y estados.
+2. Cómo se marca una **nota de voz** frente a un archivo de audio en `audio`
+   (RF-18.9) y si el webhook declara duración o tamaño (RF-18.16).
+3. Cómo se identifica un mensaje de **grupo** en la Cloud API, si existe
+   (RF-18.7).
+4. Respuesta de la consulta de un medio (campos de URL y tamaño) y **hosts**
+   de las URL temporales → constante `HOSTS_MEDIOS` (RF-18.13).
+5. Límites: caracteres del cuerpo de un mensaje interactivo (RF-18.18), del
+   título (20, ya en `Boton`) y del `id` del *reply button*, y del texto
+   simple; tamaños máximos de medios por tipo (contrastar con `medios.*`).
+6. Formato de `hub.challenge` → constante `FORMATO_CHALLENGE` (RF-18.1/.2).
+7. Código de error de **ventana de atención vencida** (RF-18.21) y errores que
+   no deben reintentarse.
+8. Formato de `to` al enviar (con o sin `+`) y de `from` al recibir (RF-18.8).
+9. Versión vigente de la Graph API: va al `.env` del usuario, **no** al
+   código ni a la spec.
+10. Avisos de Meta sobre cambios en el identificador de los usuarios (si `from`
+    pudiera dejar de ser el número), para anotarlo como riesgo.
+
+### 8.1 Requisitos que cubre
+
+Nuevos (en la spec desde 2026-12-22): **RF-18.1** a **RF-18.15**, **RF-18.17** a
+**RF-18.22** y **RF-17.8**. Se reverifican con el canal `whatsapp` (pruebas
+nuevas, ID existente): **RF-11.2** (lista blanca, log enmascarado), **RF-11.9**
+(aviso de tipos), **RF-11.13/.14/.15** (Reintentar de punta a punta por
+WhatsApp), **RF-17.2**, **RF-17.3** (el valor `whatsapp` deja de ser
+"desconocido") y **RF-17.5**.
+
+### 8.2 Archivos por capa
+
+**Dominio** — nada nuevo.
+
+**Aplicación** (`app/Application/Canal/`, sin `Illuminate\*` ni la palabra
+WhatsApp salvo el caso del enum):
+
+- `Canal.php` — docblock: `whatsapp` deja de estar reservado (canal principal).
+- `CanalMensajeria.php` — `descargar(ReferenciaArchivo $referencia, string
+  $rutaDestino, int $maxBytes): void`; documenta `@throws ArchivoExcedeLimite`
+  y `@throws EnvioRechazadoPorCanal` en los métodos de envío. Ningún caso de
+  uso descarga todavía (T6+); cambian firma, dobles y pruebas.
+- `ArchivoExcedeLimite.php` — excepción neutral con `maxBytes` (el motor dirá
+  el límite, RF-18.14/.15), mensaje genérico.
+- `EnvioRechazadoPorCanal.php` — excepción neutral **permanente** (no
+  reintentar): ventana de atención vencida (RF-18.20/.21). Mensaje genérico,
+  sin texto del envío ni identidad.
+- `IdentidadEnLog.php` — función pura: `whatsapp` → número enmascarado (solo
+  los últimos 4 dígitos); `telegram` → `chat_id` tal cual (sin cambio).
+- `Actions/ProcesarMensajeEntrante.php` — nuevo paso **(0)** antes de la lista
+  blanca: si `$mensaje->canal !== $this->canal->canal()` → log `seguridad`
+  (canal del mensaje, canal ligado, tipo) y fin (RF-17.8). Los logs de
+  identidad usan `IdentidadEnLog`.
+- `Actions/ProcesarPulsacionBoton.php` — mismo paso (0) y mismo log.
+- `Actions/EntregarRespuesta.php` — sin cambios: si el canal lanza
+  `EnvioRechazadoPorCanal`, no se llama `marcarEntregada`.
+
+**Infraestructura** (`app/Infrastructure/Canal/WhatsApp/`):
+
+- `CanalWhatsApp.php` — implementa `CanalMensajeria`. URL base **constante**
+  `https://graph.facebook.com`; versión validada (`^v\d+\.\d+$`) y
+  `phone_number_id` (solo dígitos) recibidos por constructor; token con
+  `#[\SensitiveParameter]`, siempre en cabecera `Authorization: Bearer`, nunca
+  en URL; `withoutRedirecting()`, timeouts fijos; toda excepción del cliente
+  HTTP → `CanalNoDisponible` saneada **sin encadenar**; `__debugInfo()` oculta
+  el token.
+  - `enviarTexto` → `POST /{version}/{phone_number_id}/messages`, tipo `text`,
+    `preview_url: false`. Antes de enviar consulta `VentanaAtencion`; cerrada
+    → `EnvioRechazadoPorCanal` sin llamada HTTP (RF-18.20). Error de ventana
+    de la API → `EnvioRechazadoPorCanal` (RF-18.21).
+  - `enviarTextoConBotones` → sin botones = `enviarTexto`; con botones,
+    mensaje `interactive` tipo `button`, un *reply button* por `Boton` (`id` =
+    token, `title` = etiqueta) (RF-18.17). Texto mayor al máximo del cuerpo
+    interactivo → primero el texto como `text` y luego el interactivo con el
+    cuerpo fijo `canal.whatsapp.cuerpo_botones` (RF-18.18). Misma regla de
+    ventana.
+  - `acusarPulsacion` → vacío (ADR 0011 punto 6).
+  - `descargar` → paso 1 `GET /{version}/{media_id}`: URL y tamaño; tamaño >
+    `maxBytes` → `ArchivoExcedeLimite` sin paso 2 (RF-18.14); URL no HTTPS o
+    host fuera de `HOSTS_MEDIOS` (comparación exacta del host, sin sufijos) →
+    `CanalNoDisponible` sin paso 2 (RF-18.13). Paso 2 en *streaming* con el
+    token en cabecera, cortando al superar `maxBytes` y borrando el parcial
+    (RF-18.15). Ningún log con URL ni token (RF-18.12).
+  - `comprobarNumero(): void` — método propio, **fuera** del puerto (lo usa el
+    comando `facturia:whatsapp:comprobar`): consulta de solo lectura del
+    número configurado.
+- `NormalizadorWhatsApp.php` — `normalizar(array $notificacion): list<EventoWhatsApp>`.
+  Exige `object` del negocio de WhatsApp; recorre `entry[].changes[]` con
+  `field = messages` (otros campos → nada, RF-18.6); ignora `statuses`
+  (RF-18.6); descarta `value` con `metadata.phone_number_id` distinto del
+  configurado, mensajes de grupo y sin `from` (RF-18.7); `from` → E.164 o
+  descarte (RF-18.8); clasifica tipos (RF-18.9; `audio` solo es voz si viene
+  marcado como nota de voz; referencia opaca = ID del medio, sin URL; tamaño y
+  duración `null` si no vienen); `reaction`, sistema y `button` → nada
+  (RF-18.10); `interactive.button_reply` → `PulsacionBoton` si el `id` cumple
+  `Boton::FORMATO_TOKEN`, si no nada (RF-18.19). **Nunca lee**
+  `contacts[].profile.name` (RF-18.11). `idMensaje` e `idPulsacion` =
+  `sha256(messages[].id)` en hex (64 caracteres: cabe en
+  `turnos_conversacion.id_mensaje` y `reintentos_pendientes.pulsacion_id` sin
+  migración).
+- `EventoWhatsApp.php` — DTO interno: `MensajeEntrante|PulsacionBoton $evento`,
+  `string $claveDeduplicacion`, `DateTimeImmutable $instante` (=
+  `min(timestamp del mensaje, ahora)`, para no alargar la ventana).
+- `VerificadorFirma.php` — `esValida(string $cuerpoCrudo, ?string $cabecera): bool`:
+  formato `sha256=` + 64 hex, `hash_hmac('sha256', ..., $appSecret)`,
+  `hash_equals`; App Secret vacío → `false` (RF-18.3).
+- `VerificadorSuscripcion.php` — `challengeValido(?string $modo, ?string
+  $token, ?string $challenge): ?string`: `modo === 'subscribe'`, token en
+  tiempo constante contra el configurado (vacío → `null`), challenge con
+  `FORMATO_CHALLENGE` (RF-18.1/.2).
+- `VentanaAtencion.php` — caché: clave `canal:whatsapp:ventana:` +
+  `sha256(identidad)`, valor = instante del último entrante (solo avanza),
+  TTL 24 h; `abierta(identidad, ahora)` = existe y `ahora − último < 24 h −
+  canal.whatsapp.ventana_margen_min`. Reloj PSR-20.
+- `ConfiguracionWhatsApp.php` — DTO validado desde `config('canal.whatsapp')`;
+  `completa(): bool` (RF-18.22).
+- `app/Infrastructure/Canal/Telegram/CanalTelegram.php` — `descargar` acepta
+  `maxBytes` y corta el *streaming* si se excede (misma semántica; prueba de
+  soporte).
+- `app/Infrastructure/Canal/CanalEnMemoria.php` — nueva firma de `descargar`;
+  permite simular `EnvioRechazadoPorCanal`.
+- `app/Providers/CanalServiceProvider.php` — `CanalWhatsApp` ligado solo si
+  `ConfiguracionWhatsApp::completa()`, si no `BindingResolutionException`
+  (RF-18.22); en el closure de `CanalMensajeria`, `whatsapp` →
+  `CanalWhatsApp` (RF-17.2); liga `VerificadorFirma`, `VerificadorSuscripcion`,
+  `VentanaAtencion`, `NormalizadorWhatsApp` (con el `phone_number_id`);
+  logger `seguridad` contextual para `WhatsAppWebhookController`;
+  `RateLimiter::for('webhook-whatsapp')`: por IP sin firma válida, por
+  identidad (primer `from`) con firma válida (mismos límites
+  `canal.webhook_por_minuto` y `canal.webhook_por_identidad_por_minuto`).
+
+**Presentación**:
+
+- `app/Http/Controllers/Webhooks/WhatsAppWebhookController.php` — delgado,
+  dos métodos:
+  - `verificar` (GET): (a) canal activo ≠ `whatsapp` o configuración
+    incompleta → 404; (b) lee `hub.mode`/`hub_mode`, `hub.verify_token`/
+    `hub_verify_token`, `hub.challenge`/`hub_challenge` (PHP convierte los
+    puntos en guiones bajos); válido → 200 `text/plain` con el challenge;
+    inválido → 403 sin cuerpo (RF-18.1/.2).
+  - `recibir` (POST): (a) igual que arriba → 404; (b) firma sobre
+    `$request->getContent()` → 403 (RF-18.3); (c) JSON no decodificable u
+    `object` ajeno → 200 sin encolar; (d) `normalizar`; (e) por cada evento:
+    lista blanca (log `seguridad` con `IdentidadEnLog`, sin contenido) →
+    `Cache::add(claveDeduplicacion)` (RF-18.5) → `VentanaAtencion::registrar`
+    → encola `ProcesarMensajeJob` o `ProcesarPulsacionJob` (cifrados); si
+    encolar falla, `Cache::forget` y relanza (5xx: Meta reintenta y los ya
+    encolados quedan deduplicados); (f) 200 (RF-18.4). Nunca registra el
+    cuerpo.
+- `routes/webhooks.php` — `GET` y `POST /webhooks/whatsapp`, fuera del grupo
+  `web` (sin sesión ni CSRF), `throttle:webhook-whatsapp`.
+- `app/Jobs/ProcesarMensajeJob.php` y `ProcesarPulsacionJob.php` — capturan
+  `EnvioRechazadoPorCanal`: registran solo metadatos (canal, tipo, motivo) y
+  terminan **sin reintento** y sin pasar a `failed_jobs`.
+- `app/Console/Commands/ComprobarWhatsApp.php` — `facturia:whatsapp:comprobar`:
+  valida la configuración (RF-18.22), exige `APP_URL` con `https://`, ejecuta
+  `comprobarNumero()` e imprime "OK" y la URL del webhook a pegar en Meta
+  (`APP_URL` + `/webhooks/whatsapp`); errores genéricos, nunca el token ni el
+  App Secret. No registra el webhook: eso se hace en el panel de Meta (§8.7).
+
+### 8.3 Configuración
+
+`config/canal.php` (agregar):
+
+```php
+'whatsapp' => [
+    'token_acceso'       => env('WHATSAPP_ACCESS_TOKEN'),
+    'app_secret'         => env('WHATSAPP_APP_SECRET'),
+    'verify_token'       => env('WHATSAPP_VERIFY_TOKEN'),
+    'phone_number_id'    => env('WHATSAPP_PHONE_NUMBER_ID'),
+    'graph_version'      => env('WHATSAPP_GRAPH_VERSION'), // formato vN.N; sin valor por defecto
+    'ventana_margen_min' => 10,                            // sin .env (RF-18.20)
+    'cuerpo_botones'     => 'Elige una opción:',           // sin .env (RF-18.18)
+],
+```
+
+El comentario de `mensajeria` pasa a `whatsapp | telegram | memoria`.
+
+`.env.example` (solo nombres, **sin valores**; `CANAL_MENSAJERIA` sigue vacío):
+
+```
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_GRAPH_VERSION=
+```
+
+Constantes en código (resultado del paso 0, comentadas con su fuente):
+`URL_BASE`, `HOSTS_MEDIOS`, `MAX_CUERPO_INTERACTIVO`, `FORMATO_CHALLENGE`,
+código de error de ventana vencida, marcador de nota de voz, marcador de grupo.
+
+### 8.4 Pruebas Pest (una por requisito; el ID va en el nombre)
+
+| # | Archivo | Prueba |
+|---|---------|--------|
+| 1 | `tests/Feature/Canal/WhatsApp/WebhookVerificacionTest.php` | `RF-18.1 responde el challenge a una verificación válida` — GET con `hub.mode=subscribe`, token correcto y challenge válido → 200, `text/plain`, cuerpo = challenge. |
+| 2 | ídem | `RF-18.2 rechaza la verificación inválida sin devolver el challenge` — dataset: modo distinto, token erróneo, token configurado vacío, sin challenge, challenge con `<script>` o fuera de formato, canal activo `telegram` (404). 403 y el cuerpo no contiene el challenge. |
+| 3 | `tests/Feature/Canal/WhatsApp/WebhookTest.php` | `RF-18.3 rechaza notificaciones sin firma válida` — dataset: sin cabecera, sin prefijo `sha256=`, firma de otro cuerpo, firma con otro secreto, App Secret vacío → 403 y ningún job (`Queue::fake`). Caso positivo con cuerpo con espacios no canónicos firmado sobre el crudo → 200 (prueba que se firma el cuerpo crudo). |
+| 4 | ídem | `RF-18.4 responde 200 y encola cada mensaje cifrado` — notificación con dos mensajes de identidades autorizadas → dos `ProcesarMensajeJob` con `ShouldBeEncrypted`; el Action no corre dentro de la petición. |
+| 5 | ídem | `RF-18.5 descarta un mensaje con id ya recibido` — la misma notificación dos veces → dos jobs en total; el mismo id dentro de otra notificación → descartado; la clave de caché no contiene el id en claro. |
+| 6 | ídem | `RF-18.6 descarta eventos de estado y campos ajenos` — dataset: solo `statuses` (enviado, entregado, leído, fallido), `field` distinto de `messages`, mezcla mensaje + estado (solo el mensaje se encola). 200; sin job extra; `Http::assertNothingSent`. |
+| 7 | ídem | `RF-18.7 descarta lo que no es conversación 1:1 con el número configurado` — dataset: otro `phone_number_id`, mensaje de grupo (marcador del paso 0), sin `from`. 200 sin job. |
+| 8 | `tests/Unit/Infrastructure/Canal/NormalizadorWhatsAppTest.php` | `RF-18.8 usa el número E.164 del remitente como identidad` — `from` sintético de 12 dígitos → `+` y dígitos; dataset inválido: vacío, con letras, 7 dígitos, 16 dígitos, con espacios → sin evento. Feature: lista blanca (`whatsapp`, E.164) autoriza; el mismo número registrado como `telegram` no (RF-17.5). |
+| 9 | ídem | `RF-18.9 clasifica los tipos de mensaje de WhatsApp` — dataset: `text`, `audio` de voz → Voz, `audio` sin marca de voz → NoSoportado, `image` con pie → Foto, `document` con nombre y pie → Documento, `video`, `sticker`, `location`, `contacts`, `unsupported` → NoSoportado. Referencia = ID del medio (sin URL); tamaño/duración `null` si no vienen. |
+| 10 | ídem | `RF-18.10 descarta reacciones, mensajes de sistema y respuestas a plantilla` — sin evento; en Feature, sin job ni envío. |
+| 11 | `tests/Feature/Canal/WhatsApp/WebhookTest.php` | `RF-18.11 no conserva el nombre de perfil del remitente` — con `contacts[].profile.name` sintético: no aparece en el job serializado, en logs (`Log::spy`) ni en BD. |
+| 12 | `tests/Feature/Canal/WhatsApp/CanalWhatsAppTest.php` | `RF-18.12 no registra la URL temporal de medios ni el token` — `Http::fake` (éxito, 500, `ConnectionException`, 3xx) + `Log::spy`: ni logs, ni mensaje, ni `getPrevious()` de la excepción, ni `var_dump`/`__debugInfo` contienen el token o la URL temporal; el token viaja solo en `Authorization`. |
+| 13 | ídem | `RF-18.13 aborta la descarga si la URL temporal no es HTTPS o de un host permitido` — dataset: `http://`, host ajeno, host permitido como prefijo de un dominio ajeno → `CanalNoDisponible`, una sola solicitud enviada (la consulta), ninguna a la URL. |
+| 14 | ídem | `RF-18.14 rechaza un medio cuyo tamaño informado supera el máximo sin descargarlo` — `ArchivoExcedeLimite` con `maxBytes`; una sola solicitud. |
+| 15 | ídem | `RF-18.15 corta la descarga que supera el máximo y borra lo parcial` — tamaño informado ausente o menor que el real → `ArchivoExcedeLimite`; el archivo destino no existe. |
+| 16 | ídem | `RF-18.17 envía los botones como reply buttons con el identificador opaco` — `enviarTextoConBotones` con 1 y 3 botones → `interactive` tipo `button`, `id` = token, `title` = etiqueta; con 0 botones → `text`. |
+| 17 | ídem | `RF-18.18 separa el texto largo de los botones` — texto mayor que `MAX_CUERPO_INTERACTIVO` → dos solicitudes en orden: `text` completo y luego `interactive` con `cuerpo_botones`. |
+| 18 | `tests/Feature/Canal/WhatsApp/WebhookTest.php` | `RF-18.19 descarta respuestas de botón sin el formato del identificador opaco` — dataset: `id` vacío, 42/44 caracteres, con espacios, JSON → 200 sin job; válido de identidad autorizada → `ProcesarPulsacionJob` con `PulsacionBoton(whatsapp, E.164, token, sha256(id))`. |
+| 19 | `tests/Feature/Canal/WhatsApp/VentanaAtencionTest.php` | `RF-18.20 no envía fuera de la ventana de 24 h sin plantilla` — `MockClock`: último entrante hace 24 h − margen + 1 s → `EnvioRechazadoPorCanal`, `Http::assertNothingSent`, log solo con metadatos (sin el texto); identidad que nunca escribió → igual; dentro de la ventana → se envía. El job termina sin reintento ni `failed_jobs`. |
+| 20 | ídem | `RF-18.21 no reintenta un envío rechazado por ventana vencida` — `Http::fake` devuelve el error de ventana (paso 0) → `EnvioRechazadoPorCanal`; una sola solicitud; el job no se reencola. |
+| 21 | `tests/Feature/Canal/BindingTest.php` | `RF-18.22 no liga WhatsApp con configuración incompleta` — dataset: falta cada una de las cinco variables; versión `18.0`, `v18`, `latest`, `v18.0/x` → `BindingResolutionException`; el webhook con firma válida responde 404 sin job. |
+| 22 | ídem | `RF-17.2 liga el adaptador indicado por la configuración` (ampliar) — `whatsapp` con configuración completa → `CanalWhatsApp`. |
+| 23 | ídem | `RF-17.3 no procesa mensajes con canal ausente o desconocido` (ajustar) — quitar `whatsapp` del dataset de valores desconocidos (ahora es válido); dejar `null`, `''`, `otro`. |
+| 24 | `tests/Unit/Application/Canal/ProcesarMensajeEntranteTest.php` | `RF-17.8 descarta mensajes encolados de otro canal` — `CanalEnMemoria(Whatsapp)` + `MensajeEntrante` de `telegram` autorizado → cero envíos, `Respondedor` sin llamadas, log con ambos canales. Igual en `ProcesarPulsacionBotonTest` (sin consumir el token). |
+| 25 | ídem | `RF-11.2 registra el intento de un número no autorizado enmascarado` — identidad `whatsapp`: el log tiene solo los últimos 4 dígitos, sin texto ni pie. |
+| 26 | `tests/Feature/Canal/WhatsApp/ReintentoWhatsAppTest.php` | `RF-11.13 reprocesa la pregunta al pulsar Reintentar por WhatsApp` — fuente caída → interactivo con botón "Reintentar"; respuesta de botón firmada → nueva respuesta; `RF-11.15` (otra identidad) y `RF-11.14` (vencido) con el mismo flujo. |
+| 27 | `tests/Unit/ArquitecturaTest.php` | `RF-17.1 Application y Domain no dependen de adaptadores de canal` — `App\Infrastructure\Canal\WhatsApp` fuera de `App\Application`/`App\Domain`; agregar `ArchivoExcedeLimite`, `EnvioRechazadoPorCanal`, `IdentidadEnLog` a la guarda `class_exists`. |
+
+Pruebas de soporte sin ID nuevo: `CanalTelegram::descargar` corta al superar
+`maxBytes`; `enviarTexto` envía `preview_url: false` y `to` en el formato del
+paso 0; el comando `facturia:whatsapp:comprobar` falla sin `https://` y no
+imprime secretos; *throttle* del webhook por IP y por identidad. Datos 100 %
+sintéticos en `tests/Support/WhatsApp/` (notificaciones inventadas).
+
+### 8.5 Decisiones menores de T10 (sin ADR)
+
+- `idMensaje` = `sha256(wamid)`: cabe en las columnas existentes (64/128) sin
+  migración y no guarda el id de Meta en claro.
+- Ventana en caché, no tabla: si la caché se pierde, la ventana se considera
+  cerrada (falla seguro: no se envía) y el siguiente mensaje del usuario la
+  reabre. Inicio = `min(timestamp, ahora)`; margen de 10 min.
+- `preview_url: false`: Radi no genera vistas previas de enlaces.
+- `acusarPulsacion` vacío; no se marcan mensajes como leídos en T10.
+- Sin comando de registro de webhook: en WhatsApp se configura en el panel de
+  la app de Meta; el comando solo comprueba configuración y número.
+- Log `seguridad`: número de extraños enmascarado (últimos 4 dígitos); el
+  administrador conoce su propio número.
+- *Throttle*: mismos límites que Telegram, otra clave (`webhook-whatsapp`).
+- El modo `memoria` sigue emulando Telegram en local; las pruebas de WhatsApp
+  construyen `CanalEnMemoria(Canal::Whatsapp)` directamente.
+
+### 8.6 Qué revisa `seguridad` en T10
+
+1. **Firma HMAC** sobre el cuerpo crudo, `hash_equals`, falla cerrado sin App
+   Secret; verificación GET en tiempo constante y challenge con formato fijo
+   (sin reflejar contenido); ruta fuera de `web`; *throttle*; cuerpo nunca en
+   logs.
+2. **Token de acceso:** solo en cabecera; URL base constante; sin
+   redirecciones; excepciones saneadas sin encadenar; `#[\SensitiveParameter]`;
+   `__debugInfo`; nunca en logs, `failed_jobs` ni respuestas.
+3. **Medios:** URL temporal HTTPS y de host permitido (comparación exacta);
+   tamaño informado y real contra el máximo; parcial borrado; nada de URL ni
+   token en logs (RF-18.12–.15).
+4. **Alcance:** solo `phone_number_id` propio, 1:1, E.164; estados, reacciones,
+   sistema y plantillas descartados; nombre de perfil nunca leído.
+5. **Lista blanca antes de encolar y en el job;** silencio ante extraños; log
+   enmascarado; deduplicación por hash del id.
+6. **RF-17.8:** ningún trabajo de un canal se envía por otro adaptador.
+7. **Botones:** `id` solo como token con formato; nunca registrado ni enviado
+   al LLM; mismas garantías de ADR 0011 (un solo uso, 10 min, par canal +
+   identidad).
+8. **Ventana de 24 h:** no se envía fuera de ella; se registran solo metadatos;
+   sin reintentos.
+9. **Repo público:** `.env.example` sin valores, fixtures sintéticos, sin URL
+   del VPS ni números reales.
+
+### 8.7 Pasos de conexión que hará el usuario (WhatsApp)
+
+Los hace el usuario; ningún agente toca `.env` ni las cuentas de Meta.
+
+1. **Cuenta y app de Meta:** con su cuenta de desarrollador de Meta, crear (o
+   usar) un portafolio comercial y una app de tipo negocio; agregar el producto
+   **WhatsApp**.
+2. **Número de prueba de la Cloud API:** en la configuración de WhatsApp de la
+   app, anotar el **phone number ID** del número de prueba y registrar su
+   propio celular como destinatario de prueba (Meta le envía un código).
+3. **Credenciales:** para pruebas, el token de acceso temporal que muestra el
+   panel; para producción, un token de **usuario del sistema** con solo los
+   permisos de mensajería necesarios. Copiar el **App Secret** de la
+   configuración básica de la app. Generar en local un **token de
+   verificación** aleatorio de 32 caracteres o más.
+4. **`.env` en el VPS:** `CANAL_MENSAJERIA=whatsapp`, las cinco variables
+   `WHATSAPP_*` (la versión de la Graph API, la vigente según Meta),
+   `ANTHROPIC_API_KEY`, `SISTEMA_FUENTE_*`, parámetros de Whisper (P-16).
+5. **HTTPS detrás de Traefik:** router de Traefik con certificado válido hacia
+   el contenedor de Laravel; sin *middlewares* que modifiquen o recompriman el
+   cuerpo; proxies de confianza de Laravel apuntando a la red de Traefik (para
+   que el *throttle* vea la IP real). La URL del webhook será
+   `https://<dominio-del-VPS>/webhooks/whatsapp` (no se escribe en el repo).
+6. **Comprobar:** `php artisan facturia:whatsapp:comprobar` → "OK" y la URL a
+   registrar.
+7. **Registrar el webhook en Meta:** en la configuración de WhatsApp de la app,
+   pegar la URL de devolución de llamada y el token de verificación,
+   verificar y guardar (Meta hace el GET de RF-18.1); suscribir el campo
+   **`messages`**.
+8. **Lista blanca:** crear su usuario del panel, activar 2FA y agregar su
+   número en formato E.164 con canal `whatsapp` (T5).
+9. **Worker de colas** con Supervisor (igual que Telegram).
+10. **Probar:** escribir "hola" desde su celular al número de prueba (el primer
+    mensaje lo envía siempre el usuario: abre la ventana de 24 h).
+11. **Producción:** número dedicado (P-18), verificación de Meta Business y
+    nombre visible (P-19), método de pago y costo (P-20); repetir 2–7 con el
+    número definitivo. Respaldo: `CANAL_MENSAJERIA=telegram` y reiniciar el
+    worker (§4).
+
+### 8.8 Riesgos propios de T10
+
+- **Políticas y API de Meta:** versiones que se retiran (se cambia
+  `WHATSAPP_GRAPH_VERSION` y se corre la suite), cambios de precios o de reglas
+  de plantillas, y posibles cambios en el identificador de los usuarios (la
+  lista blanca depende de `from`).
+- **Ventana de 24 h:** un resultado diferido largo puede no llegar al chat
+  (queda en bitácora). En Fase 1 no hay envíos diferidos; Fase 2/3 lo
+  contemplan (P-21).
+- **Costo** desconocido hasta P-20.
+- **Grupos:** si el paso 0 no encuentra un marcador fiable, la defensa es la
+  lista blanca + respuesta siempre 1:1 al remitente.
+- **Pila de PRs:** T10 se apila sobre la rama de documentación; mantener el PR
+  chico (sin medios, sin Excel, sin confirmaciones).
