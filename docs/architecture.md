@@ -7,22 +7,22 @@ responsabilidades con claridad, aunque el dominio sea mediano.
 ## 1. Capas
 
 ```
-Presentación      Bot de Telegram "Radi" (webhook + jobs) y panel web React + Inertia
+Presentación      "Radi" por WhatsApp (principal) y Telegram (webhooks + jobs) y panel web React + Inertia
       │
 Aplicación        Actions / agente (tool-calling) / propuestas de escritura (Command)
       │
 Dominio           Entidades y reglas puras (soportes por EPS, catálogo de rechazos…)
       │
-Infraestructura   Conector ihcehub, PostgreSQL, Telegram Bot API, proveedor LLM,
+Infraestructura   Conector ihcehub, PostgreSQL, WhatsApp Cloud API, Telegram Bot API, proveedor LLM,
                   transcriptor (Whisper local), inspector PDF, lector
                   tabular (PhpSpreadsheet), generador Excel,
                   almacenamiento de soportes y de medios temporales, Renombrador
 ```
 
-Canales (ADR 0005, ADR 0009): Telegram es el canal principal hoy; el panel es
-administrativo. Ambos son adaptadores de presentación sobre el mismo motor. El
-canal de mensajería es intercambiable (WhatsApp a futuro) por el puerto
-`CanalMensajeria`.
+Canales (ADR 0005, ADR 0009, ADR 0012): WhatsApp es el canal principal y
+Telegram el secundario; el panel es administrativo. Todos son adaptadores de
+presentación sobre el mismo motor. El canal de mensajería se elige por
+configuración (un canal activo a la vez) detrás del puerto `CanalMensajeria`.
 
 Regla de dependencia: las capas de arriba conocen a las de abajo, nunca al revés.
 El dominio no sabe nada de Laravel, HTTP ni del sistema fuente.
@@ -88,8 +88,8 @@ app/
 │   │   │   └── Pantallas/              # Un Page Object por pantalla, valida estructura
 │   │   └── FakeSistemaFuente.php       # En memoria (local/testing)
 │   ├── Canal/
-│   │   ├── Telegram/                   # Bot API (implementa CanalMensajeria), hoy
-│   │   ├── WhatsApp/                   # Cloud API de Meta, fase futura (ADR 0009)
+│   │   ├── WhatsApp/                   # Cloud API de Meta, canal principal (ADR 0012, RF-18)
+│   │   ├── Telegram/                   # Bot API (implementa CanalMensajeria), secundario
 │   │   └── CanalEnMemoria.php          # Doble local/testing (falla cerrado)
 │   ├── Llm/                            # Cliente del proveedor (implementa ModeloLenguaje,
 │   │                                   # incluye bloques de imagen, RF-16.8)
@@ -106,7 +106,7 @@ app/
 │   │                                   # retenido por la propuesta (RF-13.10/.12)
 │   └── Renombrador/
 ├── Http/
-│   ├── Controllers/        # Delgados; incluye el webhook de Telegram
+│   ├── Controllers/        # Delgados; incluye los webhooks de WhatsApp y Telegram
 │   └── Middleware/
 ├── Jobs/                   # Procesar mensaje del bot, ejecutar escrituras confirmadas
 └── Support/
@@ -133,8 +133,8 @@ tests/                      # Pest: cada regla de negocio y cada Action con su p
 - **Page Object:** una clase por pantalla de ihcehub que navega, extrae y valida
   la estructura (falla cerrado si la pantalla cambió, RF-00.8).
 - **Adapter (canales):** el motor solo conoce el puerto `CanalMensajeria`
-  (ADR 0009). Telegram es el adaptador actual; WhatsApp (Cloud API) se agrega
-  como otro adaptador y se elige con `config('canal.mensajeria')`, sin tocar
+  (ADR 0009, ADR 0012). WhatsApp (Cloud API) es el adaptador principal y
+  Telegram el secundario; se elige con `config('canal.mensajeria')`, sin tocar
   agente, confirmaciones, bitácora ni medios. Lista blanca por (canal,
   identidad) vinculada al usuario del panel; confirmaciones con identificador
   opaco, un solo uso, ligadas a canal + identidad. El panel es otro adaptador

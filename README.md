@@ -1,7 +1,7 @@
 # Facturia
 
 Asistente de facturación y radicación en salud. Su agente, **Radi**, atiende por
-Telegram, analiza la facturación del sistema clínico (vía una cuenta autorizada),
+WhatsApp (canal principal; Telegram como secundario), analiza la facturación del sistema clínico (vía una cuenta autorizada),
 envía reportes en Excel y ejecuta acciones acotadas **siempre detrás de
 confirmación**. Incluye un panel web de administración.
 
